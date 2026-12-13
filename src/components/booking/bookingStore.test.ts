@@ -199,6 +199,19 @@ describe("bookingStore loadBookingDetailForEdit", () => {
     expect(state.hasUnsavedChanges()).toBe(true);
     state.setNotes("");
     expect(state.hasUnsavedChanges()).toBe(false);
+
+    useBookingStore.getState().loadBookingDetailForEdit({
+      ...detail,
+      membership_snapshot: {
+        ...detail.membership_snapshot,
+        is_new: true,
+        virtual_membership_coupon_used: true,
+      },
+    });
+    const editedPurchase = useBookingStore.getState().getBookingSubmitPayload();
+    expect(editedPurchase.open_membership).toBe(true);
+    expect(editedPurchase.use_gift_coupon).toBe(true);
+    expect(editedPurchase.selected_coupon_ids).toEqual([-1]);
   });
 
   it("treats legacy membership snapshots as an existing membership benefit", () => {

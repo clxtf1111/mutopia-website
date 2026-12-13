@@ -665,6 +665,9 @@ export const useBookingStore = create<BookingState>((set) => ({
       : [];
     const couponId = getNumberValue(couponSnapshot, ["id", "coupon_id"]);
     const selectedCouponIds = usedCouponIds.length > 0 ? usedCouponIds : couponId ? [couponId] : [];
+    if (membershipSnapshot.virtual_membership_coupon_used === true && !membershipSnapshot.membership_id) {
+      selectedCouponIds.push(-1);
+    }
     const membershipPlanId = getNumberValue(membershipSnapshot, ["plan_id", "membership_plan_id", "id"]);
     const membershipId = getNumberValue(membershipSnapshot, ["membership_id"]);
     const isNewMembership = getBooleanValue(membershipSnapshot, ["is_new"]);

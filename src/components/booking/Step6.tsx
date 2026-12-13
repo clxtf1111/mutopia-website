@@ -259,7 +259,7 @@ export function Step6() {
     // Fallback to default features if no plan loaded
     return [
       { text: "30$ instant cash coupons", isHighlight: true },
-      { text: "10% off additional services" },
+      { text: "Service discount on the booking where you join" },
       { text: "Priority booking within 3 days" },
       { text: "Free teeth brushing" },
       { text: "Free anal gland expression" },
@@ -267,16 +267,11 @@ export function Step6() {
     ];
   }, [membershipPlan]);
 
-  // Get discount rate
-  const discountRate = useMemo(() => {
-    if (!membershipPlan || !useMembershipDiscount) {
-      return 1;
-    }
-    const rate = typeof membershipPlan.discount_rate === "string"
-      ? parseFloat(membershipPlan.discount_rate)
-      : membershipPlan.discount_rate;
-    return rate;
-  }, [membershipPlan, useMembershipDiscount]);
+  const newMembershipPurchase = isNewMembershipPurchase(useMembership, Boolean(userInfo?.is_member || editingHasExistingMembershipBenefit));
+
+  const discountRate = newMembershipPurchase && membershipPlan && useMembershipDiscount
+    ? Number(membershipPlan.discount_rate)
+    : 1;
 
   // Calculate prices with discount
   const addOnsPrice = selectedAddOnsDetails.reduce((total, addOn) => total + addOn.price, 0);
@@ -287,15 +282,12 @@ export function Step6() {
   const originalTotal = packagePrice + originalAddOnsPrice + mobileVanServiceAmount + safetyInsuranceAmount;
   
   
-  // Generate virtual Cash credit coupons if user is purchasing membership
-  // This applies both when:
-  // 1. User is not a member and selects membership
-  // 2. User is already a member and selects membership again (renewal)
+  // Show the gift coupons included in this booking’s membership purchase.
   const membershipCashCoupons = useMemo(() => {
-    if (!useMembership || !membershipPlan) {
+    if (!newMembershipPurchase || !membershipPlan) {
       return [];
     }
-    const count = membershipPlan.coupon_count || 5;
+    const count = membershipPlan.coupon_count;
     const amount = typeof membershipPlan.coupon_amount === "string"
       ? parseFloat(membershipPlan.coupon_amount)
       : membershipPlan.coupon_amount;
@@ -325,7 +317,7 @@ export function Step6() {
     });
     
     return virtualCoupons;
-  }, [useMembership, membershipPlan, userInfo?.is_member]);
+  }, [newMembershipPurchase, useMembership, membershipPlan, userInfo?.is_member]);
 
   // Combine real coupons and virtual membership coupons (avoid duplicates)
   const allCoupons = useMemo(() => {
@@ -651,7 +643,6 @@ export function Step6() {
     setSelectedCouponIds([...filteredIds, couponId]);
   };
 
-  const newMembershipPurchase = isNewMembershipPurchase(useMembership, Boolean(userInfo?.is_member || editingHasExistingMembershipBenefit));
   const eligibleCoupons = selectedCouponIds
     .map((id) => allCoupons.find((coupon) => coupon.id === id))
     .filter((coupon): coupon is NonNullable<typeof coupon> => Boolean(coupon))
@@ -1126,7 +1117,7 @@ export function Step6() {
       </div>
 
       {/* Annual membership card */}
-      {useMembership && membershipPlan && (
+      {newMembershipPurchase && membershipPlan && (
         <div className="relative flex w-full shrink-0 flex-col items-start overflow-hidden rounded-[calc(12*var(--px393))] bg-[#6e3d81] p-[calc(24*var(--px393))] shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)] sm:rounded-xl sm:p-6">
           {/* Decorative background circles */}
           <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[74px] left-1/2 top-[43px]" style={{ transform: 'translateX(calc(-50% - 30px))' }} />
