@@ -791,7 +791,7 @@ function ServiceTerminationModal({
     await onSubmit({
       reason: trimmedReason,
       description: description.trim(),
-      refundable_service_fee: refundableFee.trim() || "0",
+      refundable_service_fee: resolution === "owner_approved" ? refundableFee.trim() || "0" : "0",
       resolution,
     });
   };
@@ -859,22 +859,6 @@ function ServiceTerminationModal({
             className="text-[#4A3C2A]"
           />
 
-          <CustomInput
-            label="Refundable service fee"
-            type="number"
-            min="0"
-            step="0.01"
-            value={refundableFee}
-            onChange={(event) => setRefundableFee(event.target.value)}
-            disabled={isSubmitting}
-            placeholder="Enter price"
-            leftElement={
-              <span className="mr-1 font-comfortaa text-[12.25px] text-[#717182]">
-                $
-              </span>
-            }
-          />
-
           <div className="flex flex-col items-start gap-3">
             <CustomRadio
               variant="inline"
@@ -891,6 +875,28 @@ function ServiceTerminationModal({
               disabled={isSubmitting}
             />
           </div>
+
+          {resolution === "owner_approved" ? (
+            <CustomInput
+              label="Refundable service fee"
+              type="number"
+              min="0"
+              step="0.01"
+              value={refundableFee}
+              onChange={(event) => setRefundableFee(event.target.value)}
+              disabled={isSubmitting}
+              placeholder="Enter price"
+              leftElement={
+                <span className="mr-1 font-comfortaa text-[12.25px] text-[#717182]">
+                  $
+                </span>
+              }
+            />
+          ) : (
+            <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
+              Mutopia will review the issue and decide the refund.
+            </p>
+          )}
 
           <div className="flex flex-col gap-[10px]">
             <OrangeButton

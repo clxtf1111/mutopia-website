@@ -16,6 +16,7 @@ import {
   groomerPortalCheckIn,
   saveCheckInObservation,
   submitGroomerCheckUpCheckout,
+  terminateGroomerService,
   uploadCheckInObservationPhoto,
 } from "@/lib/api";
 import { useGroomerDashboardStore } from "@/modules/groomer/groomerStore";
@@ -42,6 +43,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     groomerPortalCheckIn: vi.fn(),
     saveCheckInObservation: vi.fn(),
     submitGroomerCheckUpCheckout: vi.fn(),
+    terminateGroomerService: vi.fn(),
     uploadCheckInObservationPhoto: vi.fn(),
   };
 });
@@ -287,6 +289,39 @@ describe("GroomerDashboardPage complete service", () => {
       name: "Start grooming",
     });
     expect(button).toBeDisabled();
+  });
+
+  it("requests Mutopia intervention without sending the entered refund amount", async () => {
+    vi.mocked(getGroomerDashboardSummary).mockResolvedValue({});
+    vi.mocked(getGroomerPendingBookingInvitations).mockResolvedValue([]);
+    vi.mocked(getGroomerBookingDetail).mockResolvedValue({
+      id: 123,
+      status: "in_progress",
+    } as BookingDetailOut);
+    vi.mocked(getGroomerCurrentBooking).mockResolvedValue({
+      id: 123,
+      status: "in_progress",
+      pet_name: "Momo",
+      service_name: "Full grooming",
+    });
+    vi.mocked(terminateGroomerService).mockResolvedValue({ ok: true });
+
+    render(<MemoryRouter><GroomerDashboardPage /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Service Terminated" }));
+    fireEvent.change(screen.getByPlaceholderText("Enter your reason"), { target: { value: "Pet distress" } });
+    fireEvent.change(screen.getByPlaceholderText("Enter price"), { target: { value: "90.00" } });
+    fireEvent.click(screen.getByText("Mutopia intervention required"));
+    expect(screen.queryByPlaceholderText("Enter price")).not.toBeInTheDocument();
+    expect(screen.getByText("Mutopia will review the issue and decide the refund.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => expect(terminateGroomerService).toHaveBeenCalledWith(123, {
+      reason: "Pet distress",
+      description: "",
+      refundable_service_fee: "0",
+      resolution: "mutopia_intervention",
+    }));
   });
 
   it("calls complete service and updates the dashboard card when the button is clicked", async () => {
