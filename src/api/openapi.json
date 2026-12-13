@@ -5210,6 +5210,11 @@
             "title": "Has Health Report",
             "type": "boolean"
           },
+          "health_report_id": {
+            "anyOf": [{ "type": "integer" }, { "type": "null" }],
+            "default": null,
+            "title": "Health Report Id"
+          },
           "tip_status": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Tip Status"

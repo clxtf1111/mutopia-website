@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BookingDetail from "./BookingDetail";
-import { clientConfirmBookingTime, clientDecideAddOn, createDepositSession, createReview, createTipSession, getBookingDetail, getTipPaymentStatus, getCancelQuote, updateReview, type BookingDetailOut } from "@/lib/api";
+import { clientConfirmBookingTime, clientDecideAddOn, createDepositSession, createReview, createTipSession, getBookingDetail, getPetHealthReportPdf, getTipPaymentStatus, getCancelQuote, updateReview, type BookingDetailOut } from "@/lib/api";
 import { HttpError } from "@/lib/http";
 import { toast } from "sonner";
 import { useBookingStore } from "@/components/booking/bookingStore";
@@ -19,6 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     createTipSession: vi.fn(),
     getCancelQuote: vi.fn(),
     getBookingDetail: vi.fn(),
+    getPetHealthReportPdf: vi.fn(),
     getTipPaymentStatus: vi.fn(),
     updateReview: vi.fn(),
   };
@@ -736,10 +737,70 @@ describe("BookingDetail", () => {
     expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
   });
 
-  it("matches the history label when a completed booking has a health report", async () => {
-    renderBookingDetail(makeCompletedBooking({ has_health_report: true }));
+  it("opens the order's published health report before the owner tips or reviews", async () => {
+    vi.mocked(getPetHealthReportPdf).mockResolvedValueOnce(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:booking-health-report");
 
-    expect(await screen.findByText("Service completed")).toBeInTheDocument();
+    try {
+      renderBookingDetail(makeCompletedBooking({ has_health_report: true, health_report_id: 42 }));
+
+      expect(await screen.findByText("Service completed")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Health report" }));
+      expect(getPetHealthReportPdf).toHaveBeenCalledWith(7, 42, expect.any(AbortSignal));
+      expect(await screen.findByTitle("PDF preview")).toHaveAttribute("src", "blob:booking-health-report");
+      expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("download", "health-report-BT260523PJQ.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Close PDF preview" }));
+    } finally {
+      createObjectUrl.mockRestore();
+    }
+  });
+
+  it("cancels the previous report preview when switching orders", async () => {
+    vi.mocked(getBookingDetail).mockImplementation(async (id) => makeCompletedBooking({
+      id,
+      has_health_report: id === 127,
+      health_report_id: id === 127 ? 42 : null,
+    }));
+    vi.mocked(getPetHealthReportPdf).mockImplementationOnce((_petId, _reportId, signal) => (
+      new Promise<Blob>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      })
+    ));
+    const router = createMemoryRouter(
+      [{ path: "/account/bookings/:bookingId", element: <BookingDetail /> }],
+      { initialEntries: ["/account/bookings/127"] },
+    );
+    render(<RouterProvider router={router} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Health report" }));
+    expect(await screen.findByRole("dialog", { name: "PDF preview" })).toBeInTheDocument();
+    const signal = vi.mocked(getPetHealthReportPdf).mock.calls[0][2];
+    await act(() => router.navigate("/account/bookings/128"));
+
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "PDF preview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Health report" })).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps the current order report when the previous order loads late", async () => {
+    let finishPreviousOrder!: (order: BookingDetailOut) => void;
+    const previousOrder = new Promise<BookingDetailOut>((resolve) => { finishPreviousOrder = resolve; });
+    const currentOrder = makeCompletedBooking({ id: 128, pet_id: 8, has_health_report: true, health_report_id: 43 });
+    vi.mocked(getBookingDetail).mockImplementation((id) => id === 127 ? previousOrder : Promise.resolve(currentOrder));
+    vi.mocked(getPetHealthReportPdf).mockRejectedValueOnce(new HttpError("Not found", 404, "Not Found"));
+    const router = createMemoryRouter(
+      [{ path: "/account/bookings/:bookingId", element: <BookingDetail /> }],
+      { initialEntries: ["/account/bookings/127"] },
+    );
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(getBookingDetail).toHaveBeenCalledWith(127));
+    await act(() => router.navigate("/account/bookings/128"));
+    await act(async () => finishPreviousOrder(makeCompletedBooking({ has_health_report: true, health_report_id: 42 })));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Health report" }));
+    expect(getPetHealthReportPdf).toHaveBeenCalledWith(8, 43, expect.any(AbortSignal));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Health report is no longer available"));
   });
 
   it("keeps the optional tip entry available when the owner enters zero", async () => {
@@ -927,7 +988,7 @@ describe("BookingDetail", () => {
     expect(screen.getByText("Service completed and reviewed")).toBeInTheDocument();
     expect(screen.getByText(/Full grooming - Mobile .* - Reviewed /)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Receipt" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Health report" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Health report" })).not.toBeInTheDocument();
     expect(screen.queryByText("Tip your groomer?")).not.toBeInTheDocument();
   });
 
