@@ -189,6 +189,7 @@
 .pet-home .wave-section {
   position: relative;
   padding-top: 108px;
+  scroll-margin-top: -56px;
 }
 .pet-home .wave {
   position: absolute;
@@ -206,7 +207,10 @@
 
 @media (max-width: 980px) {
   .pet-home .wave { height: 52px; }
-  .pet-home .wave-section { padding-top: 72px; }
+  .pet-home .wave-section {
+    padding-top: 72px;
+    scroll-margin-top: -28px;
+  }
 }
 
 /* Featured Grooming Horizontal Card */

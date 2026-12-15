@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Header from "@/components/layout/Header";
 import HeaderApp from "@/components/layout/HeaderApp";
@@ -10,6 +11,12 @@ import AutoLoginGate from "@/components/auth/AutoLoginGate";
 export default function Layout() {
   const location = useLocation();
   const isPetHome = location.pathname === "/";
+
+  useEffect(() => {
+    if (!location.hash) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [location.pathname, location.hash]);
 
   return (
     <div className="min-h-screen flex flex-col">
