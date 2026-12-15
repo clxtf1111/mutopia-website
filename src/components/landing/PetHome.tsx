@@ -122,6 +122,9 @@ export default function PetHome() {
     if (isLoggedIn) {
       navigate("/account/dashboard");
     } else {
+      if (window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
