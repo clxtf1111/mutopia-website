@@ -142,7 +142,7 @@ export default function PetHome() {
               alt="Mutopia logo"
               className="w-8 h-8 object-contain transition-transform duration-200 group-hover:scale-105"
             />
-            <span className="font-bold text-xl tracking-tight text-[#8B6357] group-hover:text-[#352D2A] transition-colors">
+            <span className="font-bold text-xl tracking-tight text-[#8B6357]">
               Mutopia pet
             </span>
           </a>
@@ -306,7 +306,7 @@ export default function PetHome() {
                 <button
                   type="button"
                   id="hero-book-grooming"
-                  onClick={() => navigate("/grooming")}
+                  onClick={() => navigate("/booking")}
                   className="btn-secondary-orange w-full sm:w-auto h-[52px] px-6 rounded-full font-semibold text-sm inline-flex items-center justify-center gap-2"
                 >
                   <span className="w-2 h-2 rounded-full bg-[#DE6A07]" />
@@ -620,7 +620,7 @@ export default function PetHome() {
                 <button
                   type="button"
                   id="featured-book-now"
-                  onClick={() => navigate("/grooming")}
+                  onClick={() => navigate("/booking")}
                   className="btn-grooming-orange w-full h-[48px] px-7 rounded-full font-medium text-[15px] inline-flex items-center justify-center"
                 >
                   Book Now
