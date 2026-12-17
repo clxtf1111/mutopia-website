@@ -3541,3 +3541,143 @@ export interface StoreCheckInOut {
   check_in_url: string;
   temp_token?: string | null;
 }
+
+// ==================== Pet Companion daily care + spending ====================
+
+export interface PetDailyLogOut {
+  id: number;
+  pet_id: number;
+  log_date: string;
+  appetite_status: "normal" | "changed";
+  appetite_details: string;
+  mood_status: "good" | "different";
+  mood_details: string;
+  stool_status: "normal" | "changed";
+  stool_details: string;
+  activity_minutes: number | null;
+  activity_distance_km: number | string | null;
+  water_note: string;
+  medication_note: string;
+  notes: string;
+  updated_at: string;
+}
+
+export interface PetDailyHistoryOut {
+  pet_id: number;
+  start_date: string;
+  end_date: string;
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  summary: {
+    log_count: number;
+    appetite_change_count: number;
+    mood_change_count: number;
+    stool_change_count: number;
+    medication_note_count: number;
+    activity_minutes_total: number;
+    activity_distance_km_total: number | string;
+  };
+  items: PetDailyLogOut[];
+}
+
+export type PetSpendingCategory =
+  | "food"
+  | "grooming"
+  | "medical"
+  | "supplies"
+  | "daycare_training"
+  | "other";
+
+export interface PetSpendOut {
+  id: number;
+  pet_id: number | null;
+  spend_date: string;
+  category: PetSpendingCategory;
+  amount: number | string;
+  currency: string;
+  merchant: string;
+  description: string;
+  receipt_url: string | null;
+}
+
+export interface PetSpendCreateIn {
+  spend_date: string;
+  category: PetSpendingCategory;
+  amount: number;
+  pet_id?: number | null;
+  merchant?: string;
+  description?: string;
+}
+
+export interface PetSpendingSummaryOut {
+  month: string;
+  total_amount: number | string;
+  category_totals: Array<{
+    category: PetSpendingCategory;
+    amount: number | string;
+    count: number;
+  }>;
+  items: PetSpendOut[];
+  has_more: boolean;
+}
+
+export async function getPetDailyLog(petId: number, logDate: string): Promise<PetDailyLogOut | null> {
+  const query = new URLSearchParams({ log_date: logDate });
+  const response = await http.get<{ log: PetDailyLogOut | null }>(
+    `/api/companion/pets/${petId}/daily?${query.toString()}`
+  );
+  return response.data.log;
+}
+
+export async function savePetDailyLog(
+  petId: number,
+  data: Omit<PetDailyLogOut, "id" | "pet_id" | "updated_at">
+): Promise<PetDailyLogOut> {
+  const response = await http.put<PetDailyLogOut>(`/api/companion/pets/${petId}/daily`, data);
+  return response.data;
+}
+
+export async function getPetDailyHistory(params: {
+  petId: number;
+  startDate: string;
+  endDate: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PetDailyHistoryOut> {
+  const query = new URLSearchParams({ start_date: params.startDate, end_date: params.endDate });
+  if (params.page) query.set("page", String(params.page));
+  if (params.pageSize) query.set("page_size", String(params.pageSize));
+  const response = await http.get<PetDailyHistoryOut>(
+    `/api/companion/pets/${params.petId}/daily/history?${query.toString()}`
+  );
+  return response.data;
+}
+
+export async function getPetSpending(params: {
+  month: string;
+  petId?: number | null;
+}): Promise<PetSpendingSummaryOut> {
+  const query = new URLSearchParams({ month: params.month });
+  if (params.petId) query.set("pet_id", String(params.petId));
+  const response = await http.get<PetSpendingSummaryOut>(`/api/companion/spending?${query.toString()}`);
+  return response.data;
+}
+
+export async function createPetSpend(data: PetSpendCreateIn): Promise<PetSpendOut> {
+  const response = await http.post<PetSpendOut>("/api/companion/spending", data);
+  return response.data;
+}
+
+export async function uploadPetSpendReceipt(spendId: number, file: File): Promise<{ receipt_url: string }> {
+  return uploadFileWithProgress<{ receipt_url: string }>(
+    `/api/companion/spending/${spendId}/receipt`,
+    file
+  );
+}
+
+export async function deletePetSpend(spendId: number): Promise<{ ok: boolean }> {
+  const response = await http.delete<{ ok: boolean }>(`/api/companion/spending/${spendId}`);
+  return response.data;
+}

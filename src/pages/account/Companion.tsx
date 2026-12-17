@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { Icon } from "@/components/common/Icon";
-import { buildImageUrl, type PetOut } from "@/lib/api";
+import { buildImageUrl, createPetSpend, getPetDailyLog, savePetDailyLog, uploadPetSpendReceipt, type PetDailyLogOut, type PetOut, type PetSpendingCategory } from "@/lib/api";
 
 type Scenario = "medical" | "grooming" | "daily" | "spending";
 type SpeechRecognitionLike = {
@@ -40,11 +40,35 @@ const dailyQuestions: {
   detailLabel: string;
   detailPrompt: string;
 }[] = [
-  { key: "appetite", title: "Appetite", question: "Eating as usual?", options: ["Normal", "Changed", "Skip"], detailWhen: "Changed", detailLabel: "What changed about eating or drinking?", detailPrompt: "For example: ate less, skipped a meal, or drank more water…" },
-  { key: "stool", title: "Stool", question: "Any change today?", options: ["Normal", "Changed", "Skip"], detailWhen: "Changed", detailLabel: "What was different about the stool?", detailPrompt: "For example: softer, harder, different colour, or a different number of times…" },
-  { key: "mood", title: "Mood", question: "How was their mood?", options: ["Good", "Different", "Skip"], detailWhen: "Different", detailLabel: "What felt different about their mood?", detailPrompt: "For example: more anxious, quieter, restless, or less playful…" },
-  { key: "activity", title: "Activity", question: "How did they move today?", options: ["Walked / played", "Less active", "Skip"], detailWhen: "Less active", detailLabel: "What did you notice about their activity?", detailPrompt: "For example: shorter walk, slower pace, or skipped play…" },
+  { key: "appetite", title: "Appetite", question: "Eating as usual?", options: ["Normal", "Changed"], detailWhen: "Changed", detailLabel: "What changed about eating or drinking?", detailPrompt: "For example: ate less, skipped a meal, or drank more water…" },
+  { key: "stool", title: "Stool", question: "Any change today?", options: ["Normal", "Changed"], detailWhen: "Changed", detailLabel: "What was different about the stool?", detailPrompt: "For example: softer, harder, different colour, or a different number of times…" },
+  { key: "mood", title: "Mood", question: "How was their mood?", options: ["Good", "Different"], detailWhen: "Different", detailLabel: "What felt different about their mood?", detailPrompt: "For example: more anxious, quieter, restless, or less playful…" },
+  { key: "activity", title: "Activity", question: "How did they move today?", options: ["Walked / played", "Less active"], detailWhen: "Less active", detailLabel: "What did you notice about their activity?", detailPrompt: "For example: shorter walk, slower pace, or skipped play…" },
 ];
+
+const expenseCategoryToApi: Record<string, PetSpendingCategory> = {
+  "Food & treats": "food",
+  Medical: "medical",
+  Grooming: "grooming",
+  Supplies: "supplies",
+  "Daycare & training": "daycare_training",
+  "Travel & activities": "other",
+  Other: "other",
+};
+
+function localDateString() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function activityFromNotes(notes: string) {
+  const match = notes.match(/^Movement today: (Walked \/ played|Less active)$/m);
+  return match?.[1] ?? "";
+}
+
+function notesWithoutActivity(notes: string) {
+  return notes.replace(/^Movement today: (?:Walked \/ played|Less active)\n?/m, "").trim();
+}
 
 const medicalPrompts: { key: keyof MedicalDraft; label: string; prompt: string; rows?: number }[] = [
   { key: "reason", label: "Why did you visit?", prompt: "What brought you to the clinic?", rows: 2 },
@@ -91,20 +115,23 @@ export default function Companion() {
   const [dailyValues, setDailyValues] = useState<Record<DailyKey, string>>({ appetite: "", stool: "", mood: "", activity: "" });
   const [dailyDetails, setDailyDetails] = useState<Record<DailyKey, string>>({ appetite: "", stool: "", mood: "", activity: "" });
   const [dailyNote, setDailyNote] = useState("");
+  const [dailyWaterNote, setDailyWaterNote] = useState("");
+  const [dailyMedicationNote, setDailyMedicationNote] = useState("");
+  const [activityMinutes, setActivityMinutes] = useState("");
+  const [activityDistance, setActivityDistance] = useState("");
   const [dailySaved, setDailySaved] = useState(false);
   const [dailyError, setDailyError] = useState("");
+  const [isLoadingDaily, setIsLoadingDaily] = useState(false);
+  const [isSavingDaily, setIsSavingDaily] = useState(false);
   const [expenseDescription, setExpenseDescription] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
-  const [expenseDate, setExpenseDate] = useState(() => {
-    const today = new Date();
-    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-    return today.toISOString().slice(0, 10);
-  });
+  const [expenseDate, setExpenseDate] = useState(localDateString);
   const [expenseCategory, setExpenseCategory] = useState("Supplies");
   const [expensePetId, setExpensePetId] = useState("");
   const [expenseFile, setExpenseFile] = useState<File | null>(null);
   const [expenseError, setExpenseError] = useState("");
   const [expenseSaved, setExpenseSaved] = useState(false);
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [medical, setMedical] = useState<MedicalDraft>({ reason: "", symptoms: "", findings: "", medication: "", followUp: "" });
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
   const [medicalReportReady, setMedicalReportReady] = useState(false);
@@ -125,6 +152,40 @@ export default function Companion() {
     if (!activePetId && pets.length > 0) setActivePetId(pets[0].id);
     if (activePetId && !pets.some((pet) => pet.id === activePetId)) setActivePetId(pets[0]?.id ?? null);
   }, [pets, activePetId]);
+
+  useEffect(() => {
+    if (!activePetId) return;
+    let isActive = true;
+    setIsLoadingDaily(true);
+    setDailyError("");
+    getPetDailyLog(activePetId, localDateString())
+      .then((log: PetDailyLogOut | null) => {
+        if (!isActive) return;
+        setDailyValues({
+          appetite: log?.appetite_status === "changed" ? "Changed" : log ? "Normal" : "",
+          stool: log?.stool_status === "changed" ? "Changed" : log ? "Normal" : "",
+          mood: log?.mood_status === "different" ? "Different" : log ? "Good" : "",
+          activity: log ? activityFromNotes(log.notes) : "",
+        });
+        setDailyDetails({
+          appetite: log?.appetite_details ?? "",
+          stool: log?.stool_details ?? "",
+          mood: log?.mood_details ?? "",
+          activity: "",
+        });
+        setDailyNote(log ? notesWithoutActivity(log.notes) : "");
+        setDailyWaterNote(log?.water_note ?? "");
+        setDailyMedicationNote(log?.medication_note ?? "");
+        setActivityMinutes(log?.activity_minutes == null ? "" : String(log.activity_minutes));
+        setActivityDistance(log?.activity_distance_km == null ? "" : String(log.activity_distance_km));
+        setDailySaved(Boolean(log));
+      })
+      .catch((error) => {
+        if (isActive) setDailyError(error instanceof Error ? error.message : "Could not load today’s check-in.");
+      })
+      .finally(() => { if (isActive) setIsLoadingDaily(false); });
+    return () => { isActive = false; };
+  }, [activePetId]);
 
   useEffect(() => () => recognitionRef.current?.stop(), []);
 
@@ -157,11 +218,14 @@ export default function Companion() {
 
   const updateMedical = (key: keyof MedicalDraft, value: string) => setMedical((current) => ({ ...current, [key]: value }));
   const handleMedicalFileChange = (event: ChangeEvent<HTMLInputElement>) => setMedicalFiles(Array.from(event.target.files ?? []));
-  const submitDaily = (event: FormEvent<HTMLFormElement>) => {
+  const submitDaily = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const selectedAny = Object.values(dailyValues).some(Boolean) || dailyNote.trim();
-    if (!selectedAny) {
-      setDailyError("Choose at least one quick answer or add a note.");
+    if (!activePetId) {
+      setDailyError("Choose a pet before saving this check-in.");
+      return;
+    }
+    if (dailyQuestions.some((question) => !dailyValues[question.key])) {
+      setDailyError("Choose an answer for appetite, stool, mood, and activity.");
       return;
     }
     const missingDetails = dailyQuestions.find((question) => dailyValues[question.key] === question.detailWhen && !dailyDetails[question.key].trim());
@@ -169,8 +233,44 @@ export default function Companion() {
       setDailyError(`Add a detail for ${missingDetails.title.toLowerCase()} so you can remember what changed.`);
       return;
     }
+    const minutes = activityMinutes.trim() ? Number(activityMinutes) : null;
+    const distance = activityDistance.trim() ? Number(activityDistance) : null;
+    if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440)) {
+      setDailyError("Activity minutes must be a whole number from 0 to 1440.");
+      return;
+    }
+    if (distance !== null && (!Number.isFinite(distance) || distance < 0)) {
+      setDailyError("Enter a valid non-negative activity distance.");
+      return;
+    }
     setDailyError("");
-    setDailySaved(true);
+    setIsSavingDaily(true);
+    try {
+      const notes = [
+        `Movement today: ${dailyValues.activity}`,
+        dailyDetails.activity.trim() ? `Activity note: ${dailyDetails.activity.trim()}` : "",
+        dailyNote.trim(),
+      ].filter(Boolean).join("\n");
+      await savePetDailyLog(activePetId, {
+        log_date: localDateString(),
+        appetite_status: dailyValues.appetite === "Changed" ? "changed" : "normal",
+        appetite_details: dailyDetails.appetite.trim(),
+        mood_status: dailyValues.mood === "Different" ? "different" : "good",
+        mood_details: dailyDetails.mood.trim(),
+        stool_status: dailyValues.stool === "Changed" ? "changed" : "normal",
+        stool_details: dailyDetails.stool.trim(),
+        activity_minutes: minutes,
+        activity_distance_km: distance,
+        water_note: dailyWaterNote.trim(),
+        medication_note: dailyMedicationNote.trim(),
+        notes,
+      });
+      setDailySaved(true);
+    } catch (error) {
+      setDailyError(error instanceof Error ? error.message : "Could not save today’s check-in.");
+    } finally {
+      setIsSavingDaily(false);
+    }
   };
   const submitMedical = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -189,23 +289,51 @@ export default function Companion() {
     setDailyError("");
   };
 
-  const submitExpenseDraft = (event: FormEvent<HTMLFormElement>) => {
+  const submitExpenseDraft = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const amount = Number(expenseAmount);
     if (!expenseDescription.trim() && !expenseFile) {
-      setExpenseError("Describe the purchase or add a receipt/order screenshot.");
+      setExpenseError("Describe the purchase or attach a receipt photo.");
       return;
     }
-    if (!expenseAmount && !expenseFile) {
-      setExpenseError("Add the amount, or attach the receipt so it can be checked later.");
+    if (!expenseAmount) {
+      setExpenseError("Enter the amount. Receipt amounts are not read automatically yet.");
       return;
     }
-    if (expenseAmount && (!Number.isFinite(amount) || amount <= 0)) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       setExpenseError("Enter a valid amount.");
       return;
     }
     setExpenseError("");
-    setExpenseSaved(true);
+    setIsSavingExpense(true);
+    try {
+      const saved = await createPetSpend({
+        spend_date: expenseDate,
+        category: expenseCategoryToApi[expenseCategory] ?? "other",
+        amount,
+        pet_id: expensePetId ? Number(expensePetId) : null,
+        description: expenseDescription.trim() || "Receipt attached",
+      });
+      if (expenseFile) {
+        try {
+          await uploadPetSpendReceipt(saved.id, expenseFile);
+        } catch (error) {
+          setExpenseSaved(true);
+          setExpenseError(error instanceof Error ? `Record saved, but the receipt could not be uploaded: ${error.message}` : "Record saved, but the receipt could not be uploaded.");
+          return;
+        }
+      }
+      setExpenseSaved(true);
+      setExpenseDescription("");
+      setExpenseAmount("");
+      setExpensePetId("");
+      setExpenseFile(null);
+      if (expenseFileRef.current) expenseFileRef.current.value = "";
+    } catch (error) {
+      setExpenseError(error instanceof Error ? error.message : "Could not save this expense.");
+    } finally {
+      setIsSavingExpense(false);
+    }
   };
 
   const updateExpenseField = (update: () => void) => {
@@ -227,7 +355,7 @@ export default function Companion() {
         </div>
 
         <div className="mb-5 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-4 py-3 text-sm leading-6 text-[#58715D]">
-          Design preview: voice dictation, uploaded records, and saved reports are not connected to your account yet. Drafts remain on this screen.
+          Daily check-ins and spending records save to your account. Salon grooming reports are available through the QR handoff. Medical visit saving is still in preview.
         </div>
 
         {pets.length > 0 && (
@@ -277,6 +405,7 @@ export default function Companion() {
                       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#E7F1E7] text-[#3F7652]"><Sparkles className="size-4" aria-hidden="true" /></span>
                       <div className="max-w-2xl rounded-2xl rounded-tl-sm border border-[#E3ECE3] bg-white px-4 py-3 text-sm leading-6 text-[#4E6251]">How has {activePet?.name ?? "your pet"} been today? Tap a quick answer for each item, add a note if something needs attention, or tell me by voice.</div>
                     </div>
+                    {isLoadingDaily && <p role="status" className="mb-3 text-xs text-[#718174]">Loading today’s saved check-in…</p>}
                     <form onSubmit={submitDaily}>
                       <div className="grid gap-3 sm:grid-cols-2">
                         {dailyQuestions.map(({ key, title, question, options, detailWhen, detailLabel, detailPrompt }) => (
@@ -287,8 +416,16 @@ export default function Companion() {
                           </div>
                         ))}
                       </div>
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <label className="text-xs font-semibold text-[#58715D]">Activity minutes (optional)<input type="number" min="0" max="1440" step="1" value={activityMinutes} onChange={(event) => { setActivityMinutes(event.target.value); setDailySaved(false); }} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal text-[#3D5142]" placeholder="e.g. 45" /></label>
+                        <label className="text-xs font-semibold text-[#58715D]">Distance in km (optional)<input type="number" min="0" step="0.1" value={activityDistance} onChange={(event) => { setActivityDistance(event.target.value); setDailySaved(false); }} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal text-[#3D5142]" placeholder="e.g. 2.5" /></label>
+                      </div>
+                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        <VoiceTextarea id="daily-water" label="Water or drinking notes (optional)" value={dailyWaterNote} onChange={(value) => { setDailyWaterNote(value); setDailySaved(false); }} placeholder="Anything notable about drinking today?" rows={2} onMicClick={() => startVoiceInput("daily-water", dailyWaterNote, setDailyWaterNote)} listening={speechField === "daily-water"} />
+                        <VoiceTextarea id="daily-medication" label="Medication notes (optional)" value={dailyMedicationNote} onChange={(value) => { setDailyMedicationNote(value); setDailySaved(false); }} placeholder="Medicine given or anything to remember…" rows={2} onMicClick={() => startVoiceInput("daily-medication", dailyMedicationNote, setDailyMedicationNote)} listening={speechField === "daily-medication"} />
+                      </div>
                       <div className="mt-4"><VoiceTextarea id="daily-note" label="Anything else beyond the answers above? (optional)" value={dailyNote} onChange={(value) => { setDailyNote(value); setDailySaved(false); }} placeholder="Add another observation that wasn’t covered above…" rows={2} onMicClick={() => startVoiceInput("daily-note", dailyNote, setDailyNote)} listening={speechField === "daily-note"} /></div>
-                      <div className="mt-4 flex flex-wrap items-center gap-3">{dailyError && <p role="alert" className="w-full rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{dailyError}</p>}<button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Save daily check-in <ArrowRight className="size-4" aria-hidden="true" /></button>{dailySaved && <span role="status" className="text-sm font-semibold text-[#416B4A]">Preview saved on this screen.</span>}<Link to="/account/reports" className="ml-auto text-sm font-semibold text-[#3F7652] hover:text-[#315F42]">View Care History</Link></div>
+                      <div className="mt-4 flex flex-wrap items-center gap-3">{dailyError && <p role="alert" className="w-full rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{dailyError}</p>}<button type="submit" disabled={isSavingDaily || isLoadingDaily} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42] disabled:cursor-wait disabled:opacity-60">{isSavingDaily ? "Saving…" : "Save daily check-in"} {!isSavingDaily && <ArrowRight className="size-4" aria-hidden="true" />}</button>{dailySaved && <span role="status" className="text-sm font-semibold text-[#416B4A]">Saved to your account.</span>}<Link to="/account/reports" className="ml-auto text-sm font-semibold text-[#3F7652] hover:text-[#315F42]">View Care History</Link></div>
                     </form>
                   </div>
                 )}
@@ -328,10 +465,10 @@ export default function Companion() {
                         <label className="text-xs font-semibold text-[#58715D]">Category<select value={expenseCategory} onChange={(event) => updateExpenseField(() => setExpenseCategory(event.target.value))} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal text-[#3D5142]"><option>Food & treats</option><option>Medical</option><option>Grooming</option><option>Supplies</option><option>Daycare & training</option><option>Travel & activities</option><option>Other</option></select></label>
                         <label className="text-xs font-semibold text-[#58715D]">Pet (optional)<select value={expensePetId} onChange={(event) => updateExpenseField(() => setExpensePetId(event.target.value))} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal text-[#3D5142]"><option value="">Household / more than one pet</option>{pets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>
                       </div>
-                      <input ref={expenseFileRef} type="file" accept="image/*,.pdf,application/pdf" multiple capture="environment" className="sr-only" onChange={(event) => updateExpenseField(() => setExpenseFile(event.target.files?.[0] ?? null))} aria-label="Attach a receipt or online order screenshot" />
-                      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-[#BBD3BE] bg-[#FBFDFB] p-3"><button type="button" onClick={() => expenseFileRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-sm font-semibold text-[#3F7652] hover:bg-[#EEF6EE]"><Camera className="size-4" aria-hidden="true" /> Add receipt or order screenshot</button><span className="text-xs text-[#718174]">Photo, screenshot, or PDF · optional if you describe the purchase</span>{expenseFile && <span className="w-full text-xs font-semibold text-[#416B4A]">{expenseFile.name} · preview only</span>}</div>
+                      <input ref={expenseFileRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" onChange={(event) => updateExpenseField(() => setExpenseFile(event.target.files?.[0] ?? null))} aria-label="Attach a receipt or online order screenshot" />
+                      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-[#BBD3BE] bg-[#FBFDFB] p-3"><button type="button" onClick={() => expenseFileRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-sm font-semibold text-[#3F7652] hover:bg-[#EEF6EE]"><Camera className="size-4" aria-hidden="true" /> Add receipt or order screenshot</button><span className="text-xs text-[#718174]">JPG, PNG, or WebP · amount must be entered manually</span>{expenseFile && <span className="w-full text-xs font-semibold text-[#416B4A]">{expenseFile.name}</span>}</div>
                       {expenseError && <p role="alert" className="rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{expenseError}</p>}
-                      <div className="flex flex-wrap items-center gap-3"><button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Add spending note <ArrowRight className="size-4" aria-hidden="true" /></button>{expenseSaved && <span role="status" className="text-sm font-semibold text-[#416B4A]">Preview captured on this screen; not uploaded.</span>}<Link to="/account/expenses" className="ml-auto text-sm font-semibold text-[#3F7652] hover:text-[#315F42]">View monthly spending breakdown <ArrowRight className="ml-1 inline size-4" aria-hidden="true" /></Link></div>
+                      <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={isSavingExpense} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42] disabled:cursor-wait disabled:opacity-60">{isSavingExpense ? "Saving…" : "Save spending record"} {!isSavingExpense && <ArrowRight className="size-4" aria-hidden="true" />}</button>{expenseSaved && <span role="status" className="text-sm font-semibold text-[#416B4A]">Saved to your account.</span>}<Link to="/account/expenses" className="ml-auto text-sm font-semibold text-[#3F7652] hover:text-[#315F42]">View monthly spending breakdown <ArrowRight className="ml-1 inline size-4" aria-hidden="true" /></Link></div>
                     </form>
                   </div>
                 )}
