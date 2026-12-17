@@ -1550,7 +1550,8 @@ async function uploadFileWithProgress<T = PhotoUploadResponse>(
   file: File,
   onProgress?: (progress: number) => void,
   fields?: Record<string, string>,
-  headers?: Record<string, string>
+  headers?: Record<string, string>,
+  skipAuth = false
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -1607,7 +1608,7 @@ async function uploadFileWithProgress<T = PhotoUploadResponse>(
     // 获取并设置认证 token
     (async () => {
       try {
-        const token = await getEncryptedItem(STORAGE_KEYS.ACCESS_TOKEN);
+        const token = skipAuth ? null : await getEncryptedItem(STORAGE_KEYS.ACCESS_TOKEN);
         if (token) {
           xhr.setRequestHeader("Authorization", `Bearer ${token}`);
         }
@@ -3377,31 +3378,31 @@ export async function submitFeedback(data: FeedbackIn): Promise<FeedbackOut> {
 // ==================== 门店访问（Store Visit）API ====================
 
 export interface StoreVisitOut {
-  visit_token: string;
+  id: number;
+  visit_token?: string;
   status: string;
-  patient_user_id: string;
-  pet_id?: number | null;
+  pet_id: number;
   pet_name: string;
   store_name: string;
   store_address: string;
   store_email: string;
-  notes?: string;
-  created_at?: string | null;
+  observations: Record<string, string>;
+  overall_note: string;
+  submitted_at?: string | null;
+  created_at: string;
+  photos: StoreVisitPhotoOut[];
 }
 
 export interface StoreVisitCreateIn {
-  patient_user_id: string;
-  pet_id?: number | null;
-  store_name?: string;
-  store_address?: string;
-  store_email?: string;
+  pet_id: number;
 }
 
 export interface StoreVisitUpdateIn {
   store_name?: string | null;
   store_address?: string | null;
   store_email?: string | null;
-  notes?: string | null;
+  observations?: Record<string, string>;
+  overall_note?: string;
 }
 
 export interface StoreVisitPhotoOut {
@@ -3410,18 +3411,23 @@ export interface StoreVisitPhotoOut {
   url: string;
   original_filename: string;
   description?: string;
+  created_at?: string;
+}
+
+export interface StoreVisitSubmitIn {
+  observations: Record<string, string>;
+  overall_note: string;
 }
 
 /**
- * 创建门店访问记录（扫码落地时调用）
+ * 宠物主人为一只宠物创建短期门店访问码
  */
 export async function createStoreVisit(
   data: StoreVisitCreateIn
 ): Promise<StoreVisitOut> {
   const response = await http.post<StoreVisitOut>(
     "/api/store-visits",
-    data,
-    { skipAuth: true }
+    data
   );
   return response.data;
 }
@@ -3467,7 +3473,9 @@ export async function uploadStoreVisitPhoto(
     `/api/store-visits/${visitToken}/photos`,
     file,
     onProgress,
-    { area }
+    { area },
+    undefined,
+    true
   );
 }
 
@@ -3499,15 +3507,24 @@ export async function listStoreVisitPhotos(
 }
 
 /**
- * 提交门店访问记录
+ * 提交门店交付报告
  */
 export async function submitStoreVisit(
-  visitToken: string
-): Promise<{ success: boolean; message: string; booking_id?: number; inspection_url?: string }> {
-  const response = await http.post<{ success: boolean; message: string; booking_id?: number; inspection_url?: string }>(
+  visitToken: string,
+  data: StoreVisitSubmitIn
+): Promise<{ success: boolean; message: string; visit_id: number }> {
+  const response = await http.post<{ success: boolean; message: string; visit_id: number }>(
     `/api/store-visits/${visitToken}/submit`,
-    undefined,
+    data,
     { skipAuth: true }
+  );
+  return response.data;
+}
+
+/** Owner-only report history for the currently selected pet. */
+export async function listMyStoreVisits(petId: number): Promise<StoreVisitOut[]> {
+  const response = await http.get<StoreVisitOut[]>(
+    `/api/store-visits/mine?pet_id=${encodeURIComponent(petId)}`
   );
   return response.data;
 }
