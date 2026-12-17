@@ -10,6 +10,8 @@ import PaymentSuccess from "@/pages/PaymentSuccess";
 import PaymentFail from "@/pages/PaymentFail";
 import StoreQR from "@/pages/StoreQR";
 import StoreCheckIn from "@/pages/StoreCheckIn";
+import StoreVisitInspection from "@/pages/StoreVisitInspection";
+import StoreVisitComplete from "@/pages/StoreVisitComplete";
 import GroomerPhotoHealthInspectionPage from "@/modules/groomer/pages/GroomerPhotoHealthInspectionPage";
 import { customerAccountRoutes } from "@/modules/customer/routes";
 import { groomerRoutes } from "@/modules/groomer/routes";
@@ -60,6 +62,14 @@ export const router = createBrowserRouter([
       {
         path: "grooming/check-in",
         element: <StoreCheckIn />,
+      },
+      {
+        path: "grooming/check-in/inspection",
+        element: <StoreVisitInspection />,
+      },
+      {
+        path: "grooming/check-in/complete",
+        element: <StoreVisitComplete />,
       },
       {
         path: "grooming/check-in/:bookingId/inspection",

@@ -10,6 +10,7 @@ import { FileUpload, type FileUploadItem } from "@/components/common/FileUpload"
 import { CarePassportCard } from "@/components/common/CarePassportCard";
 import { CustomTextarea } from "@/components/common/CustomTextarea";
 import { HealthReportSection, PdfPreviewDialog, type HealthReportItem } from "@/components/common";
+import { StoreVisitHistorySection } from "@/components/common/StoreVisitHistorySection";
 import { usePdfPreview } from "@/components/common/usePdfPreview";
 import { PetForm } from "@/components/common/PetForm";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -976,6 +977,10 @@ export default function MyPets() {
               onOpenPdf={(report) => void openHealthReport(report)}
             />
           </div>
+
+          {activePetId && activePet && (
+            <StoreVisitHistorySection key={activePetId} petId={activePetId} petName={activePet.name || "your pet"} />
+          )}
 
           {activePetId && <VaccinationRecordSection key={activePetId} petId={activePetId} />}
 
