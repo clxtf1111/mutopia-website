@@ -33,6 +33,7 @@ interface BaseAccountSidebarProps {
   useAuxiliaryStateClasses?: boolean;
   footerCompact?: boolean;
   footerGapClassName?: string;
+  accent?: "service" | "care";
 }
 
 export default function BaseAccountSidebar({
@@ -44,9 +45,11 @@ export default function BaseAccountSidebar({
   activeMatcher,
   useAuxiliaryStateClasses = false,
   footerGapClassName,
+  accent = "service",
 }: BaseAccountSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const careAccent = accent === "care";
 
   const isActive = (path: string): boolean => {
     if (activeMatcher) {
@@ -68,6 +71,7 @@ export default function BaseAccountSidebar({
       collapsible="none"
       className={cn(
         "bg-white h-[610px] p-4 rounded-[12px] border border-[rgba(0,0,0,0.10)] shadow-[0_1px_3px_0_rgba(0,0,0,0.10),0_1px_2px_-1px_rgba(0,0,0,0.10)]",
+        careAccent && "care-sidebar-theme",
         className
       )}
       style={{ "--sidebar-width": "280px" } as CSSProperties}
@@ -82,7 +86,12 @@ export default function BaseAccountSidebar({
                   <SidebarMenuButton
                     asChild
                     isActive={active}
-                    className="font-comfortaa font-normal text-[14px] text-[#8B6357] data-[active=true]:text-[#DE6A07] data-[active=true]:bg-[#FAE7D5] rounded-lg h-auto min-h-[40px] py-2.5 px-4 transition-colors duration-200 hover:bg-[#FAE7D5]/50 hover:text-[#DE6A07]"
+                    className={cn(
+                      "font-comfortaa font-normal text-[14px] text-[#8B6357] rounded-lg h-auto min-h-[40px] py-2.5 px-4 transition-colors duration-200",
+                      careAccent
+                        ? "data-[active=true]:text-[#3F7652] data-[active=true]:bg-[#EAF4EA] hover:bg-[#EAF4EA]/50 hover:text-[#3F7652]"
+                        : "data-[active=true]:text-[#DE6A07] data-[active=true]:bg-[#FAE7D5] hover:bg-[#FAE7D5]/50 hover:text-[#DE6A07]"
+                    )}
                   >
                     <Link
                       to={item.path}
@@ -94,7 +103,9 @@ export default function BaseAccountSidebar({
                         name={item.iconName}
                         className={cn(
                           "shrink-0",
-                          active ? "text-[#DE6A07]" : "text-[#8B6357] group-hover:text-[#DE6A07]"
+                          active
+                            ? careAccent ? "text-[#3F7652]" : "text-[#DE6A07]"
+                            : careAccent ? "text-[#8B6357] group-hover:text-[#3F7652]" : "text-[#8B6357] group-hover:text-[#DE6A07]"
                         )}
                         style={{ width: "20px", height: "20px" }}
                         aria-hidden="true"
@@ -154,7 +165,9 @@ export default function BaseAccountSidebar({
                 "font-comfortaa font-normal text-[14px] rounded-lg h-auto min-h-[40px] py-2.5 px-4 transition-colors duration-200",
                 isDanger
                   ? "text-[#E7000B] hover:text-[#E7000B] hover:bg-[#FEE2E2] cursor-pointer"
-                  : "text-[#8B6357] data-[active=true]:text-[#DE6A07] data-[active=true]:bg-[#FAE7D5] hover:bg-[#FAE7D5]/50 hover:text-[#DE6A07]"
+                  : careAccent
+                    ? "text-[#8B6357] data-[active=true]:text-[#3F7652] data-[active=true]:bg-[#EAF4EA] hover:bg-[#EAF4EA]/50 hover:text-[#3F7652]"
+                    : "text-[#8B6357] data-[active=true]:text-[#DE6A07] data-[active=true]:bg-[#FAE7D5] hover:bg-[#FAE7D5]/50 hover:text-[#DE6A07]"
               );
 
               if (item.onClick || item.path === "#") {

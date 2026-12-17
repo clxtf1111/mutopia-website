@@ -32,7 +32,7 @@ export default function AutoLoginGate() {
       onOpenChange={setOpen}
       onSuccess={() => {
         setOpen(false);
-        navigate("/account/dashboard");
+        navigate(window.matchMedia("(max-width: 639px)").matches ? "/account/companion" : "/account/dashboard");
       }}
     >
       <div />

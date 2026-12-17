@@ -50,9 +50,9 @@ const customerNavConfig: NavConfig = {
     },
   ],
   center: {
-    path: "/booking",
-    iconName: "calendar",
-    label: "Book",
+    path: "/account/companion",
+    iconName: "personalized-care",
+    label: "Companion",
   },
 };
 
@@ -149,14 +149,14 @@ export default function AccountBottomNav() {
                     name={item.iconName}
                     className={cn(
                       "nav-item-icon size-6 transition-colors duration-200",
-                      active ? "text-[#E67E22]" : "text-[#9CA3AF]"
+                      active ? (mode === "customer" ? "text-[#3F7652]" : "text-[#E67E22]") : "text-[#9CA3AF]"
                     )}
                     aria-hidden="true"
                   />
                   <span
                     className={cn(
                       "nav-item-text whitespace-nowrap font-comfortaa text-[10px] leading-[15px] transition-colors duration-200",
-                      active ? "font-bold text-[#E67E22]" : "font-normal text-[#9CA3AF]"
+                      active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                     )}
                   >
                     {item.label}
@@ -171,7 +171,8 @@ export default function AccountBottomNav() {
               type="button"
               onClick={() => navigate(config.center.path)}
               aria-label={config.center.label ?? "Main action"}
-              className="book-btn flex h-16 w-16 flex-col items-center justify-center rounded-full"
+              aria-current={mode === "customer" && isActiveRoute(location.pathname, config.center.path, mode) ? "page" : undefined}
+              className={cn("book-btn flex h-16 w-16 flex-col items-center justify-center rounded-full", mode === "customer" && "book-btn-companion")}
             >
               <div className={cn("book-inner", mode === "groomer" && "book-inner-groomer")}>
                 <Icon
@@ -206,6 +207,7 @@ export default function AccountBottomNav() {
                     showDashboard={false}
                     showUserSummary
                     showNotifications
+                    showCustomerWorkspaceLinks={mode === "customer"}
                     contentAlign="end"
                     contentSide="top"
                     contentSideOffset={12}
@@ -251,14 +253,14 @@ export default function AccountBottomNav() {
                     name={item.iconName}
                     className={cn(
                       "nav-item-icon size-6 transition-colors duration-200",
-                      active ? "text-[#E67E22]" : "text-[#9CA3AF]"
+                      active ? (mode === "customer" ? "text-[#3F7652]" : "text-[#E67E22]") : "text-[#9CA3AF]"
                     )}
                     aria-hidden="true"
                   />
                   <span
                     className={cn(
                       "nav-item-text whitespace-nowrap font-comfortaa text-[10px] leading-[15px] transition-colors duration-200",
-                      active ? "font-bold text-[#E67E22]" : "font-normal text-[#9CA3AF]"
+                      active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                     )}
                   >
                     {item.label}
@@ -318,6 +320,13 @@ export default function AccountBottomNav() {
         .account-bottom-nav .book-btn:active {
           transform: scale(0.97);
           box-shadow: 0 6px 14px rgba(230, 126, 34, 0.34);
+        }
+        .account-bottom-nav .book-btn-companion {
+          background: linear-gradient(180deg, #3f7652 0%, #548b62 100%);
+          box-shadow: 0 8px 20px rgba(63, 118, 82, 0.32);
+        }
+        .account-bottom-nav .book-btn-companion:active {
+          box-shadow: 0 6px 14px rgba(63, 118, 82, 0.28);
         }
       `}</style>
     </div>

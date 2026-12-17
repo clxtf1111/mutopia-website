@@ -201,6 +201,42 @@ body.modal-open header.sticky.top-0 + div {
   color: #de6a07 !important;
 }
 
+.care-sidebar-theme [data-sidebar="menu-button"][data-active="true"] .sidebar-icon-active,
+.care-sidebar-theme [data-sidebar="menu-button"][data-active="true"] .sidebar-text-active,
+.care-sidebar-theme [data-sidebar="menu-button"]:hover:not([data-active="true"])
+  .sidebar-icon-default,
+.care-sidebar-theme [data-sidebar="menu-button"]:hover:not([data-active="true"])
+  .sidebar-text-default {
+  color: #3f7652 !important;
+}
+
+.pet-care-theme [class*="text-[#DE6A07]"],
+.pet-care-theme [class*="text-[#C56A25]"],
+.pet-care-theme [class*="text-[#A95F2B]"],
+.pet-care-theme [class*="text-[#B56A35]"],
+.pet-care-theme [class*="text-[#9A4D1C]"],
+.pet-care-theme [class*="text-[#8A542F]"],
+.pet-care-theme [class*="hover:text-[#7D431E]"]:hover {
+  color: #3f7652 !important;
+}
+
+.pet-care-theme [class*="bg-[#DE6A07]"] {
+  background-color: #3f7652 !important;
+}
+
+.pet-care-theme [class*="bg-[#FFF2E5]"],
+.pet-care-theme [class*="bg-[#FAE7D5]"],
+.pet-care-theme [class*="bg-[#FFF5EA]"],
+.pet-care-theme [class*="bg-[#FFFCF8]"] {
+  background-color: #eaf4ea !important;
+}
+
+.pet-care-theme [class*="border-[#F0D9C4]"],
+.pet-care-theme [class*="border-[#EFE4D9]"],
+.pet-care-theme [class*="border-[#EBD8C4]"] {
+  border-color: #d8e8d9 !important;
+}
+
 [data-slot="select-content"]
   [data-slot="select-item"][data-state="checked"]
   > span:not([class*="absolute"]) {

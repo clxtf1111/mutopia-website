@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import Layout from "@/components/layout/Layout";
 import AccountLayout from "@/components/layout/AccountLayout";
 import PetHome from "@/components/landing/PetHome";
@@ -13,6 +13,8 @@ import StoreCheckIn from "@/pages/StoreCheckIn";
 import GroomerPhotoHealthInspectionPage from "@/modules/groomer/pages/GroomerPhotoHealthInspectionPage";
 import { customerAccountRoutes } from "@/modules/customer/routes";
 import { groomerRoutes } from "@/modules/groomer/routes";
+import PartnerWorkspacePreview from "@/modules/partner/PartnerWorkspacePreview";
+import PartnerTypeSelectionPreview from "@/modules/partner/PartnerTypeSelectionPreview";
 
 export const router = createBrowserRouter([
   {
@@ -26,6 +28,14 @@ export const router = createBrowserRouter([
       {
         path: "grooming",
         element: <Home />,
+      },
+      {
+        path: "partner/preview",
+        element: <PartnerWorkspacePreview />,
+      },
+      {
+        path: "partner/join",
+        element: <PartnerTypeSelectionPreview />,
       },
       {
         path: "booking",
@@ -68,7 +78,13 @@ export const router = createBrowserRouter([
   {
     path: "/account",
     element: <AccountLayout />,
-    children: customerAccountRoutes,
+    children: [
+      {
+        index: true,
+        element: <Navigate to={window.matchMedia("(max-width: 639px)").matches ? "/account/companion" : "/account/dashboard"} replace />,
+      },
+      ...customerAccountRoutes,
+    ],
   },
   ...groomerRoutes,
 ]);

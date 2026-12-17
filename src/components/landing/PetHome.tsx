@@ -28,6 +28,7 @@ function Wave() {
 export default function PetHome() {
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(false);
+  const [loginSuccessPath, setLoginSuccessPath] = useState("/account/dashboard");
   const userInfo = useAuthStore((state) => state.userInfo);
   const setUserInfo = useAuthStore((state) => state.setUserInfo);
 
@@ -217,7 +218,17 @@ export default function PetHome() {
           </div>
 
           <div className="rec-cta">
-            <button className="btn btn-p" onClick={() => navigate("/account/pets")}>
+            <button
+              className="btn btn-p"
+              onClick={() => {
+                if (isLoggedIn) {
+                  navigate("/account/companion");
+                  return;
+                }
+                setLoginSuccessPath("/account/companion");
+                setLoginOpen(true);
+              }}
+            >
               Talk to your companion now
             </button>
             <p className="rec-cta-sub">Start record for lifelong well-being.</p>
@@ -323,7 +334,7 @@ export default function PetHome() {
         </div>
       </footer>
 
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => navigate("/account/dashboard")}>
+      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => navigate(loginSuccessPath)}>
         <div />
       </LoginModal>
     </div>

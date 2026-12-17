@@ -14,6 +14,15 @@ import { useLogout } from "@/hooks/useLogout";
 import type { MeOut } from "@/lib/api";
 import { getIdentitySwitchConfig, shouldNavigateIdentitySwitch, type IdentityMode } from "@/components/account/identitySwitchConfig";
 
+const customerWorkspaceLinks = [
+  { label: "Pet Companion", path: "/account/companion" },
+  { label: "Orders", path: "/account/orders" },
+  { label: "Care History", path: "/account/reports" },
+  { label: "Pet Spending", path: "/account/expenses" },
+  { label: "Offers & Coupons", path: "/account/offers" },
+  { label: "Rewards", path: "/account/rewards" },
+];
+
 export default function AccountDropdown({
   userInfo,
   fallbackName,
@@ -22,6 +31,7 @@ export default function AccountDropdown({
   showDashboard = true,
   showUserSummary = false,
   showNotifications = false,
+  showCustomerWorkspaceLinks = false,
   contentAlign = "end",
   contentSide,
   contentSideOffset,
@@ -33,6 +43,7 @@ export default function AccountDropdown({
   showDashboard?: boolean;
   showUserSummary?: boolean;
   showNotifications?: boolean;
+  showCustomerWorkspaceLinks?: boolean;
   contentAlign?: "start" | "center" | "end";
   contentSide?: "top" | "right" | "bottom" | "left";
   contentSideOffset?: number;
@@ -59,6 +70,9 @@ export default function AccountDropdown({
   const contentClassName = isCustomerMode
     ? "min-w-[160px] z-[70]"
     : "min-w-[176px] border-[#633479]/15 bg-[#FCFAFF] z-[70]";
+  const mobileWorkspaceMenuClassName = showCustomerWorkspaceLinks
+    ? "max-h-[calc(100dvh-120px)] overflow-y-auto"
+    : "";
   const switchLabelClassName = isCustomerMode ? "text-[#8b6357]" : "text-[#633479]";
   const separatorClassName = isCustomerMode ? "bg-[#8b6357]/10" : "bg-[#633479]/12";
   const itemBaseClassName = isCustomerMode
@@ -94,7 +108,7 @@ export default function AccountDropdown({
         align={contentAlign}
         side={contentSide}
         sideOffset={contentSideOffset}
-        className={contentClassName}
+        className={`${contentClassName} ${mobileWorkspaceMenuClassName}`}
       >
         {showUserSummary ? (
           <>
@@ -165,6 +179,20 @@ export default function AccountDropdown({
               Notifications
             </span>
           </DropdownMenuItem>
+        ) : null}
+        {showCustomerWorkspaceLinks && isCustomerMode ? (
+          <>
+            <DropdownMenuSeparator className={separatorClassName} />
+            {customerWorkspaceLinks.map((item) => (
+              <DropdownMenuItem
+                key={item.path}
+                onClick={() => navigate(item.path)}
+                className={`cursor-pointer ${itemBaseClassName} ${location.pathname.startsWith(item.path) ? activeItemClassName : ""}`}
+              >
+                <span className="font-comfortaa font-normal text-[14px]">{item.label}</span>
+              </DropdownMenuItem>
+            ))}
+          </>
         ) : null}
         <DropdownMenuItem
           onClick={handleLogout}
