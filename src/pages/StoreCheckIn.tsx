@@ -2,19 +2,27 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrownOutlineButton, OrangeButton } from "@/components/common";
+import { LoginModal } from "@/components/auth/LoginModal";
+import { useAuthStore } from "@/components/auth/authStore";
 import { Spinner } from "@/components/common/Spinner";
-import { getStoreVisit, updateStoreVisit, type StoreVisitOut } from "@/lib/api";
+import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, updateStoreVisit, type StoreVisitOut } from "@/lib/api";
+import { HttpError } from "@/lib/http";
 
 export default function StoreCheckIn() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
   const navigate = useNavigate();
+  const userInfo = useAuthStore((state) => state.userInfo);
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [storeName, setStoreName] = useState("");
   const [storeAddress, setStoreAddress] = useState("");
   const [storeEmail, setStoreEmail] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginMessage, setLoginMessage] = useState("");
+  const [checkingPartner, setCheckingPartner] = useState(false);
 
   const loadVisit = useCallback(async () => {
     if (!token) return;
@@ -44,9 +52,14 @@ export default function StoreCheckIn() {
       return;
     }
     if (!storeEmail.trim()) {
-      toast.error("Enter the salon’s contact email to continue.");
+      setEmailError("Enter the salon’s contact email to continue.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail.trim())) {
+      setEmailError("Enter a valid email address, for example salon@example.com.");
+      return;
+    }
+    setEmailError("");
     setSaving(true);
     try {
       await updateStoreVisit(token, {
@@ -55,10 +68,37 @@ export default function StoreCheckIn() {
         store_email: storeEmail.trim(),
       });
       navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`);
-    } catch {
-      toast.error("Could not save the salon information. Please try again.");
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 400 && /email/i.test(error.message)) {
+        setEmailError("Enter a valid email address, for example salon@example.com.");
+      } else {
+        toast.error(error instanceof Error ? error.message : "Could not save the salon information. Please try again.");
+      }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const continueWithSalonAccount = async () => {
+    if (!token) return;
+    setCheckingPartner(true);
+    setLoginMessage("");
+    try {
+      const profile = await getMyPartnerProfile();
+      if (profile.partner_type !== "salon") {
+        setLoginMessage("This account is not set up as an in-store salon partner. You can still complete this report without signing in.");
+        return;
+      }
+      await claimStoreVisitAsPartner(token);
+      navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`);
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) {
+        setLoginMessage("This account does not have a salon partner profile yet. You can finish the report now and set up your salon account afterward.");
+      } else {
+        setLoginMessage(error instanceof Error ? error.message : "Could not link this visit to the salon account. You can continue without signing in.");
+      }
+    } finally {
+      setCheckingPartner(false);
     }
   };
 
@@ -85,6 +125,21 @@ export default function StoreCheckIn() {
         <p className="text-[14px] text-[#64748B]">
           No account is needed. Add the salon details, then record the grooming check and photos.
         </p>
+      </div>
+
+      <div className="w-full max-w-[420px] rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 text-center">
+        <p className="text-sm font-semibold text-[#315B42]">Already have a Mutopia salon account?</p>
+        <p className="mt-1 text-xs leading-5 text-[#718174]">Sign in to link this visit to your salon and skip entering your business details.</p>
+        {userInfo?.id ? (
+          <button type="button" disabled={checkingPartner} onClick={() => void continueWithSalonAccount()} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652] disabled:opacity-60">
+            {checkingPartner ? "Checking account…" : "Continue with my salon account"}
+          </button>
+        ) : (
+          <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => { setLoginOpen(false); void continueWithSalonAccount(); }}>
+            <button type="button" className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">Sign in to salon account</button>
+          </LoginModal>
+        )}
+        {loginMessage && <p role="status" className="mt-3 text-left text-xs leading-5 text-[#8A6257]">{loginMessage}</p>}
       </div>
 
       <div className="w-full max-w-[420px] rounded-[16px] border border-[#E5E7EB] bg-white p-5 shadow-sm">
@@ -114,11 +169,14 @@ export default function StoreCheckIn() {
             type="email"
             autoComplete="email"
             required
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? "store-email-error" : undefined}
             value={storeEmail}
-            onChange={(event) => setStoreEmail(event.target.value)}
+            onChange={(event) => { setStoreEmail(event.target.value); setEmailError(""); }}
             placeholder="salon@example.com"
             className="mt-2 w-full rounded-[10px] border border-[rgba(0,0,0,0.12)] px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
           />
+          {emailError && <p id="store-email-error" role="alert" className="mt-2 text-xs font-medium text-[#B42318]">{emailError}</p>}
         </label>
       </div>
 

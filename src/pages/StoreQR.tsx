@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
-import { createStoreVisit, type StoreVisitOut } from "@/lib/api";
+import { createPet, createStoreVisit, type StoreVisitOut } from "@/lib/api";
+import type { Gender, PetType } from "@/components/booking/bookingStore";
 
 async function generateQRDataURI(text: string): Promise<string> {
   const QRCode = await import("qrcode");
@@ -23,6 +24,13 @@ export default function StoreQR() {
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
   const [qrDataURI, setQrDataURI] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [showAddPet, setShowAddPet] = useState(false);
+  const [newPetName, setNewPetName] = useState("");
+  const [newPetType, setNewPetType] = useState<PetType>("dog");
+  const [newPetBreed, setNewPetBreed] = useState("");
+  const [newPetGender, setNewPetGender] = useState<Gender>("unknown");
+  const [newPetBirthday, setNewPetBirthday] = useState("");
+  const [isSavingPet, setIsSavingPet] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -69,6 +77,33 @@ export default function StoreQR() {
     }
   };
 
+  const saveQuickPet = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newPetName.trim() || !newPetBreed.trim()) {
+      toast.error("Enter your pet’s name and breed to continue.");
+      return;
+    }
+    setIsSavingPet(true);
+    try {
+      const pet = await createPet({
+        name: newPetName.trim(),
+        pet_type: newPetType,
+        breed: newPetBreed.trim(),
+        gender: newPetGender,
+        birthday: newPetBirthday || null,
+      });
+      await fetchPets({ force: true });
+      setSelectedPetId(pet.id);
+      setShowAddPet(false);
+      setVisit(null);
+      toast.success("Pet profile saved. You can add more details later in My Pets.");
+    } catch {
+      toast.error("Could not save this pet profile. Please try again.");
+    } finally {
+      setIsSavingPet(false);
+    }
+  };
+
   const copyLink = async () => {
     if (!visitURL) return;
     try {
@@ -103,34 +138,70 @@ export default function StoreQR() {
 
       {isLoadingPets ? (
         <p className="text-[14px] text-[#64748B]">Loading your pets…</p>
-      ) : pets.length === 0 ? (
-        <div className="flex max-w-[380px] flex-col items-center gap-4 rounded-[16px] border border-[#E5E7EB] bg-white p-6 text-center">
-          <p className="text-[14px] text-[#64748B]">Add a pet to your account before creating a store visit code.</p>
-          <OrangeButton onClick={() => navigate("/account/pets")}>Go to My Pets</OrangeButton>
-        </div>
       ) : (
         <div className="flex w-full max-w-[420px] flex-col gap-4">
-          <label className="flex flex-col gap-2 text-[13px] font-medium text-[#4a3c2a]">
-            Pet
-            <select
-              value={selectedPetId}
-              onChange={(event) => {
-                setSelectedPetId(Number(event.target.value));
-                setVisit(null);
-              }}
-              className="w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
-            >
-              {pets.map((pet) => (
-                <option key={pet.id} value={pet.id}>{pet.name}</option>
-              ))}
-            </select>
-          </label>
+          {pets.length > 0 && !showAddPet && (
+            <>
+              <label className="flex flex-col gap-2 text-[13px] font-medium text-[#4a3c2a]">
+                Pet
+                <select
+                  value={selectedPetId}
+                  onChange={(event) => {
+                    setSelectedPetId(Number(event.target.value));
+                    setVisit(null);
+                  }}
+                  className="w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
+                >
+                  {pets.map((pet) => (
+                    <option key={pet.id} value={pet.id}>{pet.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={() => setShowAddPet(true)} className="self-start text-sm font-semibold text-[#3F7652] hover:underline">
+                + Add a new pet
+              </button>
+            </>
+          )}
 
-          {!visit ? (
+          {(pets.length === 0 || showAddPet) && (
+            <form onSubmit={(event) => void saveQuickPet(event)} className="rounded-[16px] border border-[#D8E8D9] bg-white p-5 shadow-sm">
+              <h3 className="font-comfortaa text-base font-bold text-[#315B42]">{pets.length === 0 ? "Create a quick pet profile" : "Add another pet"}</h3>
+              <p className="mt-1 text-xs leading-5 text-[#718174]">This saves to the same My Pets list. You can fill in the rest of the profile later.</p>
+              <div className="mt-4 grid gap-3">
+                <label className="text-xs font-semibold text-[#45634D]">Pet name *
+                  <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Coco" />
+                </label>
+                <label className="text-xs font-semibold text-[#45634D]">Pet type *
+                  <select value={newPetType} onChange={(event) => setNewPetType(event.target.value as PetType)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
+                    <option value="dog">Dog</option><option value="cat">Cat</option><option value="other">Other</option>
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-[#45634D]">Breed *
+                  <input required maxLength={100} value={newPetBreed} onChange={(event) => setNewPetBreed(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Shih Tzu or mixed breed" />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs font-semibold text-[#45634D]">Sex
+                    <select value={newPetGender} onChange={(event) => setNewPetGender(event.target.value as Gender)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
+                      <option value="unknown">Unknown</option><option value="female">Female</option><option value="male">Male</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-[#45634D]">Birthday <span className="font-normal text-[#829184]">(optional)</span>
+                    <input type="date" max={new Date().toISOString().slice(0, 10)} value={newPetBirthday} onChange={(event) => setNewPetBirthday(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal" />
+                  </label>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="submit" disabled={isSavingPet} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSavingPet ? "Saving…" : "Save pet and continue"}</button>
+                {pets.length > 0 && <button type="button" onClick={() => setShowAddPet(false)} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Cancel</button>}
+              </div>
+            </form>
+          )}
+
+          {pets.length > 0 && !showAddPet && !visit ? (
             <OrangeButton onClick={() => void createVisitCode()} loading={isCreating}>
               Create Store QR Code
             </OrangeButton>
-          ) : (
+          ) : pets.length > 0 && !showAddPet && visit ? (
             <>
               <div className="flex flex-col items-center gap-3 rounded-[16px] border border-[rgba(0,0,0,0.1)] bg-white p-6 shadow-sm">
                 {qrDataURI ? (
@@ -148,7 +219,7 @@ export default function StoreQR() {
                 <OrangeButton onClick={() => navigate("/account/dashboard")}>Back to Dashboard</OrangeButton>
               </div>
             </>
-          )}
+          ) : null}
         </div>
       )}
     </div>

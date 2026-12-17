@@ -3391,8 +3391,10 @@ export interface StoreVisitOut {
   handover_note: string;
   overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
   analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
+  analysis_error_code?: "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
   analysis_results: Record<string, { status: string; description: string }>;
   analysis_summary: string;
+  partner_claimed: boolean;
   submitted_at?: string | null;
   created_at: string;
   photos: StoreVisitPhotoOut[];
@@ -3400,6 +3402,23 @@ export interface StoreVisitOut {
 
 export interface StoreVisitCreateIn {
   pet_id: number;
+}
+
+export interface PartnerProfileOut {
+  id: number;
+  partner_type: "salon";
+  business_name: string;
+  contact_email: string;
+  address: string;
+  created_at: string;
+}
+
+export interface PartnerProfileCreateIn {
+  partner_type: "salon";
+  business_name: string;
+  contact_email: string;
+  address?: string;
+  store_visit_token?: string;
 }
 
 export interface StoreVisitUpdateIn {
@@ -3459,6 +3478,26 @@ export async function getStoreVisit(
   const response = await http.get<StoreVisitOut>(
     `/api/store-visits/${visitToken}`,
     { skipAuth: true }
+  );
+  return response.data;
+}
+
+export async function getMyPartnerProfile(): Promise<PartnerProfileOut> {
+  const response = await http.get<PartnerProfileOut>("/api/partners/me");
+  return response.data;
+}
+
+export async function createOrUpdatePartnerProfile(
+  data: PartnerProfileCreateIn
+): Promise<PartnerProfileOut> {
+  const response = await http.post<PartnerProfileOut>("/api/partners/me", data);
+  return response.data;
+}
+
+export async function claimStoreVisitAsPartner(visitToken: string): Promise<{ ok: boolean; partner: PartnerProfileOut }> {
+  const response = await http.post<{ ok: boolean; partner: PartnerProfileOut }>(
+    `/api/partners/me/claim/${visitToken}`,
+    {}
   );
   return response.data;
 }
