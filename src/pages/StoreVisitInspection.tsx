@@ -1,119 +1,236 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, Camera, Check, PawPrint } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrownOutlineButton, OrangeButton } from "@/components/common";
 import { Spinner } from "@/components/common/Spinner";
+import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import {
   deleteStoreVisitPhoto,
   getStoreVisit,
   submitStoreVisit,
   updateStoreVisit,
+  updateStoreVisitPhoto,
   uploadStoreVisitPhoto,
+  type InspectionArea,
+  type InspectionPhotoClassification,
+  type InspectionPhotoOut,
   type StoreVisitOut,
   type StoreVisitPhotoOut,
 } from "@/lib/api";
-import { buildImageUrl } from "@/lib/api";
 import { compressInspectionImage } from "@/lib/imageCompression";
+import { InspectionAreaSection } from "@/modules/groomer/components/InspectionAreaSection";
+import { InspectionPhotoReview } from "@/modules/groomer/components/InspectionPhotoReview";
+import { INSPECTION_STEPS, OBSERVATION_GROUPS } from "@/modules/groomer/photoHealthConfig";
 
-const INSPECTION_AREAS = [
-  { id: "coat_skin", title: "Coat and skin", prompt: "Check coat condition, matting, redness, dryness, odour, or anything else you noticed." },
-  { id: "left_ear", title: "Left ear", prompt: "Note visible redness, odour, discharge, or other observations." },
-  { id: "right_ear", title: "Right ear", prompt: "Note visible redness, odour, discharge, or other observations." },
-  { id: "left_eye", title: "Left eye", prompt: "Note visible redness, cloudiness, tearing, discharge, or other observations." },
-  { id: "right_eye", title: "Right eye", prompt: "Note visible redness, cloudiness, tearing, discharge, or other observations." },
-  { id: "nose", title: "Nose", prompt: "Note visible dryness, discharge, irritation, or other observations." },
-  { id: "mouth", title: "Mouth and teeth", prompt: "Note visible gum or tooth observations. Do not diagnose." },
-  { id: "posture", title: "Posture and body condition", prompt: "Record visible posture or body-condition observations." },
+const STEP_NUMBERS = [1, 2, 3, 4, 5] as const;
+const IMPRESSIONS = [
+  ["grade_a", "Grade A: Optimal", "Healthy and stable. Routine grooming only."],
+  ["grade_b", "Grade B: Minor Care", "Minor findings or targeted coat care may help."],
+  ["grade_c", "Grade C: Attention Needed", "Persistent concerns should be discussed with a veterinarian."],
+  ["grade_d", "Grade D: High Risk", "A veterinarian should assess significant or worsening concerns."],
 ] as const;
 
-type InspectionAreaId = (typeof INSPECTION_AREAS)[number]["id"];
-type PhotoMap = Partial<Record<InspectionAreaId, StoreVisitPhotoOut>>;
+function toStoreArea(area: InspectionArea) {
+  return area === "skin" ? "coat_skin" : area;
+}
+
+function toInspectionArea(area: string): InspectionArea {
+  return (area === "coat_skin" ? "skin" : area) as InspectionArea;
+}
+
+function toInspectionPhoto(photo: StoreVisitPhotoOut): InspectionPhotoOut {
+  return {
+    id: photo.id,
+    area: toInspectionArea(photo.area),
+    url: photo.url,
+    original_filename: photo.original_filename,
+    source_mime_type: photo.source_mime_type,
+    normalized_mime_type: photo.source_mime_type || "image/jpeg",
+    size_bytes: photo.size_bytes,
+    classification: photo.classification ?? "normal",
+    finding_hints: photo.finding_hints ?? [],
+    description: photo.description ?? "",
+    confirmed: true,
+  };
+}
+
+function getConfigForArea(area: InspectionArea) {
+  return Object.values(INSPECTION_STEPS).flatMap((step) => step.areas).find((item) => item.area === area) ?? null;
+}
 
 export default function StoreVisitInspection() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
   const navigate = useNavigate();
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
-  const [photos, setPhotos] = useState<PhotoMap>({});
-  const [observations, setObservations] = useState<Record<string, string>>({});
-  const [overallNote, setOverallNote] = useState("");
+  const [photos, setPhotos] = useState<StoreVisitPhotoOut[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploadingArea, setUploadingArea] = useState<InspectionAreaId | null>(null);
-  const [deletingArea, setDeletingArea] = useState<InspectionAreaId | null>(null);
+  const [uploadingArea, setUploadingArea] = useState<string | null>(null);
+  const [step, setStep] = useState<number>(1);
+  const [overallProfessionalImpression, setOverallProfessionalImpression] = useState<"" | "grade_a" | "grade_b" | "grade_c" | "grade_d">("");
+  const [observationTags, setObservationTags] = useState<string[]>([]);
+  const [overallNote, setOverallNote] = useState("");
+  const [handoverNote, setHandoverNote] = useState("");
+  const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const loadVisit = useCallback(async () => {
     if (!token) return;
     try {
       const result = await getStoreVisit(token);
+      if (result.status !== "draft") {
+        navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+        return;
+      }
       setVisit(result);
-      setPhotos(Object.fromEntries(result.photos.map((photo) => [photo.area, photo])) as PhotoMap);
-      setObservations(result.observations || {});
+      setPhotos(result.photos);
       setOverallNote(result.overall_note || "");
+      setHandoverNote(result.handover_note || "");
+      setOverallProfessionalImpression(result.overall_professional_impression || "");
+      const storedTags = result.observations?.observation_tags;
+      setObservationTags(Array.isArray(storedTags) ? storedTags : []);
+      const firstIncompleteStep = STEP_NUMBERS.find((stepNumber) =>
+        INSPECTION_STEPS[stepNumber].areas.some((area) => !result.photos.some((photo) => photo.area === toStoreArea(area.area)))
+      );
+      setStep(firstIncompleteStep ?? 6);
     } catch {
       setVisit(null);
     }
   }, [navigate, token]);
 
   useEffect(() => {
-    loadVisit().finally(() => setLoading(false));
+    void loadVisit().finally(() => setLoading(false));
   }, [loadVisit]);
 
-  const completedCount = useMemo(() => Object.keys(photos).length, [photos]);
+  const inspectionPhotos = useMemo(() => photos.map(toInspectionPhoto), [photos]);
+  const activePhoto = inspectionPhotos.find((photo) => photo.id === reviewPhotoId) ?? null;
+  const activePhotoConfig = activePhoto ? getConfigForArea(activePhoto.area) : null;
+  const completedAreas = useMemo(
+    () => new Set(photos.map((photo) => photo.area)),
+    [photos]
+  );
+  const completedStepCount = STEP_NUMBERS.filter((stepNumber) =>
+    INSPECTION_STEPS[stepNumber].areas.every((area) => completedAreas.has(toStoreArea(area.area)))
+  ).length;
 
-  const uploadPhoto = async (area: InspectionAreaId, selectedFile: File | undefined) => {
-    if (!token || !selectedFile) return;
-    setUploadingArea(area);
+  const uploadPhotos = async (area: InspectionArea, files: File[]) => {
+    if (!token || files.length === 0) return;
+    const storeArea = toStoreArea(area);
+    setUploadingArea(storeArea);
     try {
-      const compressed = await compressInspectionImage(selectedFile);
-      const photo = await uploadStoreVisitPhoto(token, area, compressed);
-      setPhotos((current) => ({ ...current, [area]: photo }));
-    } catch {
-      toast.error(`Could not upload the ${INSPECTION_AREAS.find((item) => item.id === area)?.title.toLowerCase()} photo.`);
+      const uploaded: StoreVisitPhotoOut[] = [];
+      for (const selectedFile of files) {
+        const compressed = await compressInspectionImage(selectedFile);
+        uploaded.push(await uploadStoreVisitPhoto(token, storeArea, compressed));
+      }
+      setPhotos((current) => [...current, ...uploaded]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not upload the inspection photo. Please try again.");
     } finally {
       setUploadingArea(null);
     }
   };
 
-  const removePhoto = async (area: InspectionAreaId) => {
-    if (!token || !photos[area]) return;
-    setDeletingArea(area);
+  const removePhoto = async (photoId: number) => {
+    if (!token) return;
     try {
-      await deleteStoreVisitPhoto(token, photos[area].id);
-      setPhotos((current) => {
-        const next = { ...current };
-        delete next[area];
-        return next;
-      });
+      await deleteStoreVisitPhoto(token, photoId);
+      setPhotos((current) => current.filter((photo) => photo.id !== photoId));
     } catch {
       toast.error("Could not remove the photo.");
-    } finally {
-      setDeletingArea(null);
     }
   };
 
-  const saveObservation = async (area: InspectionAreaId) => {
+  const updatePhoto = async (
+    photoId: number,
+    classification: InspectionPhotoClassification,
+    hints: string[],
+    description: string
+  ) => {
+    if (!token) return;
+    setSavingPhoto(true);
+    try {
+      const saved = await updateStoreVisitPhoto(token, photoId, {
+        classification,
+        finding_hints: hints,
+        description,
+      });
+      setPhotos((current) => current.map((photo) => photo.id === photoId ? saved : photo));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save this photo’s notes.");
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const updatePhotoDescription = (photoId: number, description: string) => {
+    setPhotos((current) => current.map((photo) => photo.id === photoId ? { ...photo, description } : photo));
+  };
+
+  const saveObservationTags = async (nextTags: string[]) => {
+    setObservationTags(nextTags);
     if (!token) return;
     try {
-      await updateStoreVisit(token, { observations: { ...observations, [area]: observations[area] || "" } });
+      await updateStoreVisit(token, { observations: { observation_tags: nextTags } });
     } catch {
-      toast.error("Could not save this observation.");
+      toast.error("Could not save these observation tags.");
     }
+  };
+
+  const goToNextStep = () => {
+    const config = INSPECTION_STEPS[step];
+    if (!config) return;
+    const missing = config.areas.filter((area) => !photos.some((photo) => photo.area === toStoreArea(area.area)));
+    if (missing.length) {
+      toast.error(`Add at least one photo for ${missing.map((area) => area.label.replace(/ photo$/i, "")).join(" and ")} before continuing.`);
+      return;
+    }
+    const missingDescription = photos.find((photo) =>
+      config.areas.some((area) => photo.area === toStoreArea(area.area))
+      && photo.classification === "ai_scan"
+      && !photo.description?.trim()
+    );
+    if (missingDescription) {
+      toast.error("Add a short description to each photo selected for AI Check before continuing.");
+      return;
+    }
+    if (step < 5) setStep((current) => current + 1);
+    else setStep(6);
   };
 
   const submit = async () => {
-    if (!token) return;
-    const missing = INSPECTION_AREAS.filter((area) => !photos[area.id]);
+    if (!token || !visit) return;
+    if (!overallProfessionalImpression) {
+      toast.error("Choose your overall professional impression first.");
+      setStep(6);
+      return;
+    }
+    const missing = Object.values(INSPECTION_STEPS).flatMap((config) => config.areas)
+      .filter((area) => !photos.some((photo) => photo.area === toStoreArea(area.area)));
     if (missing.length) {
-      toast.error(`Add a photo for each area. Still needed: ${missing.map((area) => area.title).join(", ")}.`);
+      toast.error(`Add a photo for each required area. Still needed: ${missing.map((area) => area.label).join(", ")}.`);
       return;
     }
     setSubmitting(true);
     try {
-      await submitStoreVisit(token, { observations, overall_note: overallNote });
-      navigate("/grooming/check-in/complete", { replace: true });
-    } catch {
-      toast.error("Could not submit the report. Please check each required photo and try again.");
+      await submitStoreVisit(token, {
+        observations: {},
+        overall_note: overallNote,
+        handover_note: handoverNote,
+        overall_professional_impression: overallProfessionalImpression,
+        observation_tags: observationTags,
+        photos: photos.map((photo) => ({
+          id: photo.id,
+          classification: photo.classification ?? "normal",
+          finding_hints: photo.finding_hints ?? [],
+          description: photo.description ?? "",
+        })),
+      });
+      navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not submit the grooming report. Please review each step and try again.");
       setSubmitting(false);
     }
   };
@@ -129,94 +246,108 @@ export default function StoreVisitInspection() {
     );
   }
 
+  const stepConfig = step >= 1 && step <= 5 ? INSPECTION_STEPS[step] : null;
+  const stepTitle = stepConfig?.title ?? "Notes & report";
+
   return (
-    <main className="mx-auto flex w-full max-w-[800px] flex-col gap-5 px-4 py-8 sm:py-10">
-      <header className="flex flex-col gap-2">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#6A9B6D]">In-store grooming report</p>
-        <h1 className="font-comfortaa text-[24px] font-bold text-[#4a3c2a]">{visit.pet_name}’s grooming check</h1>
-        <p className="text-[14px] text-[#64748B]">
-          {visit.store_name} · Add one photo for each area and note what you observed. No account or login is required.
-        </p>
-        <div className="mt-2 flex items-center gap-3">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E7EFE5]">
-            <div className="h-full rounded-full bg-[#6A9B6D] transition-all" style={{ width: `${(completedCount / INSPECTION_AREAS.length) * 100}%` }} />
+    <main className="min-h-screen bg-[#633479] pb-20">
+      <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-white">
+          <PawPrint className="size-4" aria-hidden="true" />
+          <span>In-store grooming</span><span aria-hidden="true">›</span><span>{visit.pet_name}’s report</span>
+        </nav>
+
+        <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#633479]">Step {Math.min(step, 6)} of 6 · {visit.store_name}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. Photos and notes will be attached to {visit.pet_name}’s care record.</p></div>
+            <span className="rounded-full bg-[#F1EAF5] px-3 py-1.5 text-xs font-bold text-[#633479]">{completedStepCount}/5 photo steps complete</span>
           </div>
-          <span className="text-[12px] font-medium text-[#64748B]">{completedCount}/{INSPECTION_AREAS.length} photos</span>
-        </div>
-      </header>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#EEE8F1]"><div className="h-full rounded-full bg-[#633479] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
+        </header>
 
-      <div className="grid gap-4">
-        {INSPECTION_AREAS.map((area, index) => {
-          const photo = photos[area.id];
-          const busy = uploadingArea === area.id || deletingArea === area.id;
-          return (
-            <section key={area.id} className="rounded-[14px] border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-5">
-              <div className="mb-3 flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="font-comfortaa text-[16px] font-bold text-[#4a3c2a]">{index + 1}. {area.title}</h2>
-                  <p className="mt-1 text-[13px] leading-5 text-[#64748B]">{area.prompt}</p>
+        {stepConfig ? (
+          <div className="mt-5 space-y-5">
+            {step === 2 ? (
+              <section className="rounded-xl bg-white p-4 shadow-lg sm:p-5">
+                <h2 className="font-comfortaa text-base font-semibold text-[#4A3C2A]">Left and right ears — after-grooming photos</h2>
+                <p className="mt-1 text-xs text-[#6B625D]">Capture both ears in this step, then review and annotate each photo.</p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {stepConfig.areas.map((config) => {
+                    const areaPhotos = photos.filter((photo) => photo.area === toStoreArea(config.area));
+                    return (
+                      <div key={config.area} className="rounded-xl border border-[#D4C9E0] bg-[#FAFAFA] p-3">
+                        <h3 className="mb-3 text-sm font-bold text-[#4A3C2A]">{config.label}</h3>
+                        <div className="grid grid-cols-2 gap-2">
+                          {areaPhotos.map((photo) => (
+                            <div key={photo.id} className="relative">
+                              <button type="button" onClick={() => setReviewPhotoId(photo.id)} className="block aspect-square w-full overflow-hidden rounded-lg border border-[#D4C9E0]"><img src={photo.url} alt={config.label} className="size-full object-cover" /></button>
+                              <button type="button" onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#633479]">Remove photo</button>
+                            </div>
+                          ))}
+                          <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#B7A6C5] bg-white p-2 text-center text-xs font-semibold text-[#633479] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={uploadingArea === toStoreArea(config.area)} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
+                            <Camera className="size-5" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${photo ? "bg-[#EAF4E8] text-[#4C7A4E]" : "bg-[#FFF7ED] text-[#A16207]"}`}>
-                  {photo ? "Photo added" : "Photo required"}
-                </span>
+              </section>
+            ) : stepConfig.areas.map((config) => (
+              <InspectionAreaSection
+                key={config.area}
+                config={config}
+                photos={inspectionPhotos.filter((photo) => photo.area === config.area)}
+                disabled={uploadingArea === toStoreArea(config.area) || savingPhoto || submitting}
+                onFilesSelected={(files) => void uploadPhotos(config.area, files)}
+                onRemove={(photo) => void removePhoto(photo.id)}
+                onOpen={(photo) => setReviewPhotoId(photo.id)}
+              />
+            ))}
+            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg">
+              <BrownOutlineButton disabled={step === 1} onClick={() => setStep((current) => Math.max(1, current - 1))}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
+              <OrangeButton onClick={goToNextStep}>{step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4" /></OrangeButton>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-5">
+            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
+              <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
+              <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
+              <div className="mt-5 grid gap-3">
+                {IMPRESSIONS.map(([value, title, detail]) => {
+                  const selected = overallProfessionalImpression === value;
+                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#D99C2B] bg-[#FFF7E7]" : "border-[#D4C9E0] bg-white hover:bg-[#FAF7FB]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
+                })}
               </div>
-
-              {photo ? (
-                <div className="mb-3 flex flex-wrap items-start gap-3">
-                  <img src={buildImageUrl(photo.url)} alt={`${area.title} record`} className="h-28 w-28 rounded-[10px] border border-[#E5E7EB] object-cover" />
-                  <BrownOutlineButton size="compact" onClick={() => void removePhoto(area.id)} loading={busy}>Remove photo</BrownOutlineButton>
-                </div>
-              ) : (
-                <label className={`mb-3 flex min-h-[96px] cursor-pointer items-center justify-center rounded-[10px] border border-dashed border-[#A9C6A4] bg-[#F7FAF6] px-4 text-center ${busy ? "pointer-events-none opacity-60" : "hover:bg-[#F0F6EE]"}`}>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    capture="environment"
-                    className="sr-only"
-                    disabled={busy}
-                    onChange={(event) => {
-                      const file = event.currentTarget.files?.[0];
-                      event.currentTarget.value = "";
-                      void uploadPhoto(area.id, file);
-                    }}
-                  />
-                  <span className="text-[13px] font-medium text-[#527D55]">{busy ? "Uploading photo…" : "Take or upload a photo"}</span>
-                </label>
-              )}
-
-              <label className="block text-[12px] font-medium text-[#4a3c2a]">
-                What did you observe? <span className="font-normal text-[#94A3B8]">(optional)</span>
-                <textarea
-                  value={observations[area.id] || ""}
-                  onChange={(event) => setObservations((current) => ({ ...current, [area.id]: event.target.value }))}
-                  onBlur={() => void saveObservation(area.id)}
-                  rows={2}
-                  placeholder="Describe visible findings or write ‘No concerns noticed.’"
-                  className="mt-2 w-full resize-y rounded-[10px] border border-[rgba(0,0,0,0.12)] px-3 py-2.5 text-[14px] font-normal outline-none focus:border-[#82AA7B]"
-                />
-              </label>
             </section>
-          );
-        })}
-      </div>
+            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
+              <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
+              <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
+              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#633479]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#633479] bg-[#F1EAF5] text-[#633479]" : "border-[#D4C9E0] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
+              <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D4C9E0] p-3 text-sm font-normal outline-none focus:border-[#633479]" /></label>
+              <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D4C9E0] p-3 text-sm font-normal outline-none focus:border-[#633479]" /></label>
+            </section>
+            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton loading={submitting} onClick={() => void submit()}><Check className="mr-2 size-4" /> Submit & Generate Grooming Report</OrangeButton></div>
+          </div>
+        )}
+      </AccountContentContainer>
 
-      <section className="rounded-[14px] border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-5">
-        <label className="block text-[13px] font-medium text-[#4a3c2a]">
-          Grooming summary <span className="font-normal text-[#94A3B8]">(optional)</span>
-          <textarea
-            value={overallNote}
-            onChange={(event) => setOverallNote(event.target.value)}
-            rows={4}
-            placeholder="Add a short note about today’s grooming service or anything the owner should know."
-            className="mt-2 w-full resize-y rounded-[10px] border border-[rgba(0,0,0,0.12)] px-3 py-2.5 text-[14px] font-normal outline-none focus:border-[#82AA7B]"
-          />
-        </label>
-      </section>
-
-      <div className="flex flex-wrap justify-end gap-3 pb-8">
-        <BrownOutlineButton onClick={() => navigate(`/grooming/check-in?token=${encodeURIComponent(token)}`)}>Back to salon details</BrownOutlineButton>
-        <OrangeButton onClick={() => void submit()} loading={submitting}>Submit grooming report</OrangeButton>
-      </div>
+      <InspectionPhotoReview
+        photos={inspectionPhotos}
+        activePhotoId={reviewPhotoId}
+        config={activePhotoConfig}
+        open={reviewPhotoId !== null}
+        onActivePhotoChange={setReviewPhotoId}
+        onClose={() => setReviewPhotoId(null)}
+        onChange={(photoId, classification, hints, description) => void updatePhoto(photoId, classification, hints, description)}
+        onDescriptionChange={updatePhotoDescription}
+        onAddPhoto={(files) => { if (activePhoto) void uploadPhotos(activePhoto.area, files); }}
+        observationTags={observationTags}
+        onObservationTagsChange={(tags) => void saveObservationTags(tags)}
+        petName={visit.pet_name}
+      />
     </main>
   );
 }

@@ -3386,8 +3386,13 @@ export interface StoreVisitOut {
   store_name: string;
   store_address: string;
   store_email: string;
-  observations: Record<string, string>;
+  observations: Record<string, unknown>;
   overall_note: string;
+  handover_note: string;
+  overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
+  analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
+  analysis_results: Record<string, { status: string; description: string }>;
+  analysis_summary: string;
   submitted_at?: string | null;
   created_at: string;
   photos: StoreVisitPhotoOut[];
@@ -3401,7 +3406,7 @@ export interface StoreVisitUpdateIn {
   store_name?: string | null;
   store_address?: string | null;
   store_email?: string | null;
-  observations?: Record<string, string>;
+  observations?: Record<string, unknown>;
   overall_note?: string;
 }
 
@@ -3410,6 +3415,10 @@ export interface StoreVisitPhotoOut {
   area: string;
   url: string;
   original_filename: string;
+  source_mime_type?: string;
+  size_bytes?: number;
+  classification: InspectionPhotoClassification | null;
+  finding_hints: string[];
   description?: string;
   created_at?: string;
 }
@@ -3417,6 +3426,15 @@ export interface StoreVisitPhotoOut {
 export interface StoreVisitSubmitIn {
   observations: Record<string, string>;
   overall_note: string;
+  handover_note: string;
+  overall_professional_impression: "grade_a" | "grade_b" | "grade_c" | "grade_d";
+  observation_tags: string[];
+  photos: Array<{
+    id: number;
+    classification: InspectionPhotoClassification;
+    finding_hints: string[];
+    description: string;
+  }>;
 }
 
 /**
@@ -3479,6 +3497,23 @@ export async function uploadStoreVisitPhoto(
   );
 }
 
+export async function updateStoreVisitPhoto(
+  visitToken: string,
+  photoId: number,
+  data: {
+    classification: InspectionPhotoClassification;
+    finding_hints: string[];
+    description: string;
+  }
+): Promise<StoreVisitPhotoOut> {
+  const response = await http.put<StoreVisitPhotoOut>(
+    `/api/store-visits/${visitToken}/photos/${photoId}`,
+    data,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
 /**
  * 删除门店体检照片
  */
@@ -3516,6 +3551,17 @@ export async function submitStoreVisit(
   const response = await http.post<{ success: boolean; message: string; visit_id: number }>(
     `/api/store-visits/${visitToken}/submit`,
     data,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+export async function retryStoreVisitAnalysis(
+  visitToken: string
+): Promise<{ status: string; queued: boolean }> {
+  const response = await http.post<{ status: string; queued: boolean }>(
+    `/api/store-visits/${visitToken}/analysis/retry`,
+    {},
     { skipAuth: true }
   );
   return response.data;

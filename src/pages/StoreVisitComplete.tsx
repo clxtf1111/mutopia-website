@@ -1,19 +1,81 @@
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AlertCircle, Check, LoaderCircle, PawPrint, RefreshCw } from "lucide-react";
 import { OrangeButton } from "@/components/common";
+import { getStoreVisit, retryStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
+
+const AREA_LABELS: Record<string, string> = {
+  skin: "Skin and coat",
+  ear: "Ears",
+  eye: "Eyes",
+  mouth: "Mouth",
+  mobility: "Posture and mobility",
+};
 
 export default function StoreVisitComplete() {
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token");
   const navigate = useNavigate();
+  const [visit, setVisit] = useState<StoreVisitOut | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!token) return;
+    try {
+      setVisit(await getStoreVisit(token));
+      setError("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not load the grooming report.");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!token || !visit || !["pending", "running"].includes(visit.analysis_status)) return;
+    const timer = window.setInterval(() => void refresh(), 2500);
+    return () => window.clearInterval(timer);
+  }, [refresh, token, visit]);
+
+  const retry = async () => {
+    if (!token) return;
+    setRetrying(true);
+    try {
+      await retryStoreVisitAnalysis(token);
+      await refresh();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not restart AI report generation.");
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const analysisStatus = visit?.analysis_status;
+  const isGenerating = analysisStatus === "pending" || analysisStatus === "running";
 
   return (
-    <main className="mx-auto flex min-h-[60vh] w-full max-w-[620px] flex-col items-center justify-center gap-5 px-4 py-10 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E4F1E2] text-[28px] font-semibold text-[#548454]" aria-hidden="true">✓</div>
-      <div className="flex flex-col gap-2">
+    <main className="mx-auto flex min-h-[60vh] w-full max-w-[720px] flex-col items-center gap-5 px-4 py-10">
+      <div className="flex size-14 items-center justify-center rounded-full bg-[#E4F1E2] text-[#548454]" aria-hidden="true"><Check className="size-7" /></div>
+      <div className="flex flex-col items-center gap-2 text-center">
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#6A9B6D]"><PawPrint className="size-4" /> In-store grooming</p>
         <h1 className="font-comfortaa text-[24px] font-bold text-[#4a3c2a]">Grooming report submitted</h1>
-        <p className="text-[14px] leading-6 text-[#64748B]">
-          The report and inspection photos have been saved to the pet’s Mutopia record. The salon can close this page; no account is needed.
-        </p>
-        <p className="text-[13px] text-[#64748B]">The pet owner can find the report under My Pets.</p>
+        <p className="max-w-[540px] text-[14px] leading-6 text-[#64748B]">The photos, observations, salon name, and contact details are saved to {visit?.pet_name ? `${visit.pet_name}’s` : "the pet’s"} Mutopia care record. No salon account is needed to complete this handoff.</p>
       </div>
+
+      {loading && <div role="status" className="flex items-center gap-2 rounded-xl bg-[#F7FAF6] px-4 py-3 text-sm text-[#64748B]"><LoaderCircle className="size-4 animate-spin" /> Loading the report…</div>}
+      {error && <p role="alert" className="w-full rounded-xl bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{error}</p>}
+
+      {!loading && isGenerating && <div role="status" className="flex w-full items-center gap-3 rounded-xl border border-[#E4D8EB] bg-[#FAF7FB] px-4 py-4 text-sm leading-6 text-[#633479]"><LoaderCircle className="size-5 shrink-0 animate-spin" /><span>The AI grooming summary is being prepared. The salon can close this page; the owner can view the saved report in Care History.</span></div>}
+
+      {!loading && analysisStatus === "succeeded" && visit && <section className="w-full rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Check className="size-5 text-[#548454]" /><h2 className="font-comfortaa text-lg font-bold text-[#4a3c2a]">AI-assisted grooming summary</h2></div><p className="mt-3 text-sm leading-6 text-[#64748B]">{visit.analysis_summary}</p>{Object.keys(visit.analysis_results ?? {}).length > 0 && <div className="mt-4 space-y-3">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-xl bg-[#F7FAF6] p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] ?? area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-sm leading-5 text-[#526B57]">{result.description}</p></article>)}</div>}<p className="mt-4 text-xs leading-5 text-[#7B897D]">This is a visual grooming screening, not a veterinary diagnosis. If you remain concerned, contact a veterinarian.</p></section>}
+
+      {!loading && analysisStatus === "failed" && <section className="w-full rounded-xl border border-[#F3D4CA] bg-[#FFF8F5] p-4"><div className="flex items-center gap-2 text-sm font-bold text-[#8A4E3D]"><AlertCircle className="size-4" /> The report was saved, but AI summary generation did not finish.</div><p className="mt-2 text-xs leading-5 text-[#8A6257]">The salon can retry now. The owner’s photos and grooming notes remain saved.</p><button type="button" disabled={retrying} onClick={() => void retry()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#633479] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><RefreshCw className={`size-4 ${retrying ? "animate-spin" : ""}`} />{retrying ? "Retrying…" : "Retry AI summary"}</button></section>}
+
+      {!loading && !visit && !error && <p className="text-sm text-[#64748B]">The report has been submitted. The pet owner can find it in Care History.</p>}
+      <p className="text-center text-[13px] text-[#64748B]">The pet owner can find this visit under Care History.</p>
       <OrangeButton onClick={() => navigate("/")}>Done</OrangeButton>
     </main>
   );

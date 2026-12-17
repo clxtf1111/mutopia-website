@@ -4,14 +4,24 @@ import AccountContentContainer from "@/components/layout/AccountContentContainer
 
 const earningIdeas = [
   {
-    icon: Store,
-    title: "Introduce a local pet business",
-    detail: "Points could be awarded after a business joins and its account is verified.",
+    icon: Sparkles,
+    title: "Daily check-in — 1 point",
+    detail: "Earn at most 1 point per pet-parent account per calendar day, even if you save several records that day.",
   },
   {
     icon: HeartHandshake,
-    title: "Take part in eligible care activities",
-    detail: "Only approved milestones would count; private health details would never be required to earn points.",
+    title: "Invite a friend — 5 points",
+    detail: "Earn 5 points when a new pet parent joins Mutopia through your invitation.",
+  },
+  {
+    icon: Store,
+    title: "Invite a pet-service partner — 10 points",
+    detail: "Earn 10 points when a pet business you invited completes partner registration.",
+  },
+  {
+    icon: Gift,
+    title: "Submit a grooming record",
+    detail: "A completed salon grooming report is eligible to earn points. The per-report amount still needs to be set.",
   },
 ];
 
@@ -22,12 +32,12 @@ export default function Rewards() {
         <div className="mb-6">
           <p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[0.13em] text-[#B56A35]"><Gift className="size-4" aria-hidden="true" /> Mutopia rewards</p>
           <h1 className="font-['Comfortaa:Bold',sans-serif] text-2xl font-bold text-[#4A3C2A] sm:text-[30px]">Rewards for growing good care</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#75685D]">A preview of how pet parents may earn points and use them with local pet businesses.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#75685D]">Earn points by keeping care records and bringing pet parents and local services into the Mutopia community.</p>
         </div>
 
         <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#EBD8C4] bg-white px-4 py-3 text-sm leading-6 text-[#745F4C]">
           <Sparkles className="mt-1 size-4 shrink-0 text-[#A95F2B]" aria-hidden="true" />
-          The points program is a design preview. Balances, earning rules, and rewards are not active yet.
+          These are the current draft earning rules. Point balances, partner tracking, and redemption are not connected yet.
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
@@ -52,7 +62,7 @@ export default function Rewards() {
                 </article>
               ))}
             </div>
-            <button type="button" disabled className="mt-4 rounded-lg bg-[#E5D7C9] px-4 py-2.5 text-sm font-bold text-[#8B7E72]">Invites open when the program launches</button>
+            <button type="button" disabled className="mt-4 rounded-lg bg-[#E5D7C9] px-4 py-2.5 text-sm font-bold text-[#8B7E72]">Invitations will open when point tracking is connected</button>
           </section>
         </div>
 

@@ -22,6 +22,7 @@ function Wave() {
 export default function PetHome() {
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(false);
+  const [loginDestination, setLoginDestination] = useState("/account/dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
   const userInfo = useAuthStore((state) => state.userInfo);
@@ -115,7 +116,16 @@ export default function PetHome() {
   }, []);
 
   // isLoggedIn tracks store userInfo (reactive — no hydration delay)
-  const isLoggedIn = !!(userInfo && userInfo.email);
+  const isLoggedIn = !!(userInfo && userInfo.email) || (typeof window !== "undefined" && !!window.localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN));
+
+  const startPetRecord = () => {
+    if (isLoggedIn) {
+      navigate("/account/companion");
+      return;
+    }
+    setLoginDestination("/account/companion");
+    setLoginOpen(true);
+  };
 
   const handleBrandClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -300,7 +310,7 @@ export default function PetHome() {
                 <button
                   type="button"
                   id="hero-start-record"
-                  onClick={() => navigate("/account/pets")}
+                  onClick={startPetRecord}
                   className="btn-primary w-full sm:w-auto h-[52px] px-6 rounded-full font-semibold text-sm inline-flex items-center justify-center gap-2"
                 >
                   <span>Start Your Pet Record</span>
@@ -578,7 +588,7 @@ export default function PetHome() {
               <button
                 type="button"
                 id="record-companion-cta"
-                onClick={() => navigate("/account/pets")}
+                onClick={startPetRecord}
                 className="btn-primary w-full sm:w-auto h-[52px] px-9 rounded-full font-medium text-base inline-flex items-center justify-center"
               >
                 Talk to your companion now
@@ -888,7 +898,7 @@ export default function PetHome() {
         </div>
       </footer>
 
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => navigate("/account/dashboard")}>
+      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => navigate(loginDestination)}>
         <div />
       </LoginModal>
     </div>

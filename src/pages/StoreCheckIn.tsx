@@ -20,6 +20,10 @@ export default function StoreCheckIn() {
     if (!token) return;
     try {
       const result = await getStoreVisit(token);
+      if (result.status !== "draft") {
+        navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+        return;
+      }
       setVisit(result);
       setStoreName(result.store_name || "");
       setStoreAddress(result.store_address || "");
@@ -37,6 +41,10 @@ export default function StoreCheckIn() {
     if (!token || !visit) return;
     if (!storeName.trim()) {
       toast.error("Enter the salon name to continue.");
+      return;
+    }
+    if (!storeEmail.trim()) {
+      toast.error("Enter the salon’s contact email to continue.");
       return;
     }
     setSaving(true);
@@ -101,10 +109,11 @@ export default function StoreCheckIn() {
           />
         </label>
         <label className="block text-[13px] font-medium text-[#4a3c2a]">
-          Contact email <span className="font-normal text-[#94A3B8]">(optional)</span>
+          Contact email <span className="text-[#DC2626]">*</span>
           <input
             type="email"
             autoComplete="email"
+            required
             value={storeEmail}
             onChange={(event) => setStoreEmail(event.target.value)}
             placeholder="salon@example.com"
