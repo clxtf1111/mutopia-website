@@ -4,7 +4,7 @@ import { Icon } from "@/components/common/Icon";
 import { OrangeButton, PurpleButton, type FeatureItem } from "@/components/common";
 import { useBookingStore } from "@/components/booking/bookingStore";
 import { useEffect, useState } from "react";
-import { getBookingDetail, type BookingDetailOut } from "@/lib/api";
+import { getBookingDetail, getMembershipInfo, type BookingDetailOut } from "@/lib/api";
 import { formatPreferredTimeSlotLocal } from "@/lib/localDateTime";
 
 export default function PaymentSuccess() {
@@ -17,14 +17,26 @@ export default function PaymentSuccess() {
     ? Number(bookingParam)
     : 0;
   const validBookingId = Number.isSafeInteger(bookingId) && bookingId > 0;
-  const [result, setResult] = useState<{ id: number; sessionId?: string; detail: BookingDetailOut | null }>();
+  const [result, setResult] = useState<{ id: number; sessionId?: string; detail: BookingDetailOut | null; showMembership?: boolean }>();
   const { membershipPlans } = useBookingStore();
 
   useEffect(() => {
     if (!validBookingId) return;
     let active = true;
     getBookingDetail(bookingId, sessionId).then(
-      (detail) => { if (active) setResult({ id: bookingId, sessionId, detail }); },
+      async (detail) => {
+        if (!active) return;
+        const bookingResult = { id: bookingId, sessionId, detail };
+        setResult(bookingResult);
+        if (detail.checkout_adjustment) return;
+
+        const membership = await getMembershipInfo().catch(() => null);
+        if (!active || !membership) return;
+        const expiry = Date.parse(membership.end_at ?? "");
+        const renewalWindow = 30 * 24 * 60 * 60 * 1000;
+        const showMembership = !membership.is_member || expiry <= Date.now() + renewalWindow;
+        setResult({ ...bookingResult, showMembership });
+      },
       () => { if (active) setResult({ id: bookingId, sessionId, detail: null }); },
     );
     return () => { active = false; };
@@ -174,7 +186,7 @@ export default function PaymentSuccess() {
             </div>
 
             {/* Membership Upsell Section */}
-            {!adjustment && (
+            {currentResult?.showMembership && (
                 <div className="relative w-full overflow-hidden rounded-xl bg-[#633479] p-6 md:rounded-2xl md:p-8">
                   {/* Decorative background circles */}
                   <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[74px] left-[46px] top-[116px]" />

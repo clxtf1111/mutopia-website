@@ -1794,10 +1794,10 @@ export async function getBookingDetail(
   bookingId: number,
   checkoutSessionId?: string,
 ): Promise<BookingDetailOut> {
-  const response = await http.get<BookingDetailOut>(
-    `/api/bookings/${bookingId}`,
-    checkoutSessionId ? { params: { checkout_session_id: checkoutSessionId } } as any : undefined,
-  );
+  const query = checkoutSessionId
+    ? `?${new URLSearchParams({ checkout_session_id: checkoutSessionId })}`
+    : "";
+  const response = await http.get<BookingDetailOut>(`/api/bookings/${bookingId}${query}`);
   return response.data;
 }
 

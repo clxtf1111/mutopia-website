@@ -32,12 +32,12 @@ describe("PaymentMethodCard", () => {
         page_size: 100,
       });
     render(<PaymentMethodCard />);
-    await screen.findByText("•••• 1234");
+    await screen.findByText("**** **** **** 1234");
     expect(getMethods).toHaveBeenNthCalledWith(2, { page: 2, page_size: 100 });
-    const cards = screen.getAllByText(/••••/);
+    const cards = screen.getAllByText(/^\*{4} \*{4} \*{4} /);
     expect(cards.map((item) => item.textContent)).toEqual([
-      "•••• 5678",
-      "•••• 1234",
+      "**** **** **** 5678",
+      "**** **** **** 1234",
     ]);
     expect(screen.queryByText("Default")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Modify" })).toBeEnabled();
@@ -56,7 +56,7 @@ describe("PaymentMethodCard", () => {
     });
     render(<PaymentMethodCard />);
     expect(await screen.findByText("Recently used cards")).toBeInTheDocument();
-    expect(screen.getByText("•••• 9288")).toBeInTheDocument();
+    expect(screen.getByText("**** **** **** 9288")).toBeInTheDocument();
     expect(screen.queryByText("Default")).not.toBeInTheDocument();
   });
 
@@ -71,7 +71,7 @@ describe("PaymentMethodCard", () => {
     });
     render(<PaymentMethodCard />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load payment methods.");
-    expect(screen.getByText("•••• 9288")).toBeInTheDocument();
+    expect(screen.getByText("**** **** **** 9288")).toBeInTheDocument();
   });
 
   it("marks the default supplied by Stripe", async () => {
@@ -83,7 +83,7 @@ describe("PaymentMethodCard", () => {
     });
     render(<PaymentMethodCard />);
     expect(await screen.findByText("Default")).toBeInTheDocument();
-    expect(screen.getByText("•••• 9288")).toBeInTheDocument();
+    expect(screen.getByText("**** **** **** 9288")).toBeInTheDocument();
     expect(screen.getByText("VISA")).toBeInTheDocument();
   });
 
@@ -104,7 +104,7 @@ describe("PaymentMethodCard", () => {
       page: 1,
       page_size: 100,
     });
-    await screen.findByText("•••• 1234");
+    await screen.findByText("**** **** **** 1234");
   });
 
   it("allows opening Stripe when no payment methods are saved", async () => {
@@ -136,7 +136,7 @@ describe("PaymentMethodCard", () => {
       "Unable to load payment methods."
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByText("•••• 1234");
+    await screen.findByText("**** **** **** 1234");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

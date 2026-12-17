@@ -99,9 +99,6 @@ export default function MembershipCard() {
   const remainingCount = membershipInfo?.gift_coupons_remaining ?? 0;
   // 金额用当前会员套餐的 coupon_amount（与 membership/info 的 plan 一致）
   const firstPlan = membershipPlans[0];
-  const fee = Number(firstPlan?.fee ?? 0);
-  const gst = Math.round(Math.round(fee * 100) * 0.05) / 100;
-  const price = fee > 0 ? `Membership $${fee.toFixed(2)} + GST $${gst.toFixed(2)} = $${(fee + gst).toFixed(2)}` : null;
   const lastPayment = membershipInfo?.last_payment_total != null
     ? `Last payment: Membership $${Number(membershipInfo.last_payment_fee).toFixed(2)} + GST $${Number(membershipInfo.last_payment_gst).toFixed(2)} = $${Number(membershipInfo.last_payment_total).toFixed(2)}`
     : null;
@@ -184,7 +181,6 @@ export default function MembershipCard() {
           </div>
         )}
 
-        {price && <p className="mb-2 text-center text-sm">{price}</p>}
         {lastPayment && <p className="mb-2 text-center text-sm">{lastPayment}</p>}
         {/* Renew Membership Button */}
         <div className="w-full pt-2">
@@ -258,7 +254,6 @@ export default function MembershipCard() {
         </div>
       )}
 
-      {price && <p className="mb-2 text-center text-sm">{price}</p>}
       {lastPayment && <p className="mb-2 text-center text-sm">{lastPayment}</p>}
       {/* Go Premium Button */}
       <div className="w-full pt-2">

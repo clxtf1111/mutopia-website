@@ -121,7 +121,7 @@ export default function PaymentMethodCard() {
               key={method.id}
               primaryText={
                 method.last4
-                  ? `•••• ${method.last4}`
+                  ? `**** **** **** ${method.last4}`
                   : "Saved payment method"
               }
               secondaryText={(
@@ -143,7 +143,7 @@ export default function PaymentMethodCard() {
           {recentCards.map(({ brand, last4 }) => (
             <InfoEntryRow
               key={`${brand}-${last4}`}
-              primaryText={`•••• ${last4}`}
+              primaryText={`**** **** **** ${last4}`}
               secondaryText={brand.toUpperCase()}
             />
           ))}
