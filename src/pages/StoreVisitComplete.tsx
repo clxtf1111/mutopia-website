@@ -32,6 +32,7 @@ export default function StoreVisitComplete() {
   const [partnerEmailError, setPartnerEmailError] = useState("");
   const [partnerSaving, setPartnerSaving] = useState(false);
   const [partnerLinked, setPartnerLinked] = useState(false);
+  const [partnerReferralPointsAwarded, setPartnerReferralPointsAwarded] = useState(false);
   const [partnerMessage, setPartnerMessage] = useState("");
 
   const refresh = useCallback(async () => {
@@ -120,6 +121,7 @@ export default function StoreVisitComplete() {
       setPartnerName(profile.business_name);
       setPartnerEmail(profile.contact_email);
       setPartnerAddress(profile.address);
+      setPartnerReferralPointsAwarded(Boolean(profile.referral_points_awarded));
       setPartnerLinked(true);
       setPartnerSetupOpen(false);
       await refresh();
@@ -160,8 +162,7 @@ export default function StoreVisitComplete() {
           {partnerLinked ? (
             <>
               <div className="flex items-center gap-2 text-[#315B42]"><Check className="size-5" /><h2 className="font-comfortaa text-lg font-bold">Salon account linked</h2></div>
-              <p className="mt-2 text-sm leading-6 text-[#66796A]">{partnerName || visit.store_name} is now linked to this visit. The pet owner who shared this QR is recorded as the salon’s referral source.</p>
-              <p className="mt-2 text-xs leading-5 text-[#718174]">Partner points are not yet credited automatically; the referral is saved for the rewards rollout.</p>
+              <p className="mt-2 text-sm leading-6 text-[#66796A]">{partnerName || visit.store_name} is now linked to this visit. {partnerReferralPointsAwarded ? "The pet owner who shared this QR has received 10 points for bringing your salon onto Mutopia." : "The pet owner who shared this QR is recorded as the salon’s referral source."}</p>
             </>
           ) : (
             <>
@@ -171,6 +172,7 @@ export default function StoreVisitComplete() {
                 <p className="flex gap-2"><Users className="mt-1 size-4 shrink-0 text-[#4E8060]" />Keep the pets you serve and their salon visit records together, so repeat care is easier to manage.</p>
                 <p className="flex gap-2"><PawPrint className="mt-1 size-4 shrink-0 text-[#4E8060]" />Give existing clients a useful care history and reach new local pet families through Mutopia.</p>
                 <p className="flex gap-2"><Megaphone className="mt-1 size-4 shrink-0 text-[#4E8060]" />Share your salon services and products with local pet owners using promotion tools, free during the launch phase.</p>
+                <p className="flex gap-2"><PawPrint className="mt-1 size-4 shrink-0 text-[#4E8060]" />The pet owner who invited your salon earns 10 points when you finish creating your partner account.</p>
               </div>
               <div className="mt-4">
                 {!partnerSetupOpen ? (

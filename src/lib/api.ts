@@ -3411,6 +3411,7 @@ export interface PartnerProfileOut {
   contact_email: string;
   address: string;
   created_at: string;
+  referral_points_awarded?: boolean;
 }
 
 export interface PartnerProfileCreateIn {
@@ -3419,6 +3420,20 @@ export interface PartnerProfileCreateIn {
   contact_email: string;
   address?: string;
   store_visit_token?: string;
+}
+
+export interface PointsLedgerEntryOut {
+  id: number;
+  event_type: "partner_referral" | string;
+  points_delta: number;
+  description: string;
+  partner_name?: string | null;
+  created_at: string;
+}
+
+export interface PointsBalanceOut {
+  balance: number;
+  items: PointsLedgerEntryOut[];
 }
 
 export interface StoreVisitUpdateIn {
@@ -3499,6 +3514,11 @@ export async function claimStoreVisitAsPartner(visitToken: string): Promise<{ ok
     `/api/partners/me/claim/${visitToken}`,
     {}
   );
+  return response.data;
+}
+
+export async function getMyPoints(): Promise<PointsBalanceOut> {
+  const response = await http.get<PointsBalanceOut>("/api/rewards/points");
   return response.data;
 }
 
