@@ -8,6 +8,9 @@ import BookingHealthInfo from "@/pages/account/BookingHealthInfo";
 import HowItWorks from "@/pages/HowItWorks";
 import PaymentSuccess from "@/pages/PaymentSuccess";
 import PaymentFail from "@/pages/PaymentFail";
+import Companion from "@/pages/account/Companion";
+import CareHistoryPreview from "@/pages/account/CareHistoryPreview";
+import LocalOffers from "@/pages/account/LocalOffers";
 import StoreQR from "@/pages/StoreQR";
 import StoreCheckIn from "@/pages/StoreCheckIn";
 import StoreVisitInspection from "@/pages/StoreVisitInspection";
@@ -17,6 +20,8 @@ import { customerAccountRoutes } from "@/modules/customer/routes";
 import { groomerRoutes } from "@/modules/groomer/routes";
 import PartnerWorkspacePreview from "@/modules/partner/PartnerWorkspacePreview";
 import PartnerTypeSelectionPreview from "@/modules/partner/PartnerTypeSelectionPreview";
+import PartnerOnboardingPreview from "@/modules/partner/PartnerOnboardingPreview";
+import { isPreviewEnvironment } from "@/lib/previewEnvironment";
 
 export const router = createBrowserRouter([
   {
@@ -33,11 +38,31 @@ export const router = createBrowserRouter([
       },
       {
         path: "partner/preview",
-        element: <PartnerWorkspacePreview />,
+        element: isPreviewEnvironment ? <PartnerWorkspacePreview /> : <Navigate to="/partner/join" replace />,
       },
       {
         path: "partner/join",
         element: <PartnerTypeSelectionPreview />,
+      },
+      {
+        path: "partner/onboarding-preview",
+        element: isPreviewEnvironment ? <PartnerOnboardingPreview /> : <Navigate to="/partner/join" replace />,
+      },
+      {
+        path: "preview/pet-companion",
+        element: isPreviewEnvironment ? <Companion previewMode /> : <Navigate to="/" replace />,
+      },
+      {
+        path: "preview/medical-visit",
+        element: isPreviewEnvironment ? <Companion previewMode initialScenario="medical" /> : <Navigate to="/" replace />,
+      },
+      {
+        path: "preview/care-history",
+        element: isPreviewEnvironment ? <CareHistoryPreview /> : <Navigate to="/" replace />,
+      },
+      {
+        path: "preview/local-offers",
+        element: isPreviewEnvironment ? <LocalOffers previewMode /> : <Navigate to="/" replace />,
       },
       {
         path: "booking",
@@ -66,6 +91,10 @@ export const router = createBrowserRouter([
       {
         path: "grooming/check-in/inspection",
         element: <StoreVisitInspection />,
+      },
+      {
+        path: "preview/salon-handoff",
+        element: isPreviewEnvironment ? <StoreVisitInspection previewMode /> : <Navigate to="/partner/preview" replace />,
       },
       {
         path: "grooming/check-in/complete",

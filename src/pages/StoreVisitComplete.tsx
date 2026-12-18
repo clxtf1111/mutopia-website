@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { AlertCircle, ArrowRight, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
 import { OrangeButton } from "@/components/common";
 import { LoginModal } from "@/components/auth/LoginModal";
 import { useAuthStore } from "@/components/auth/authStore";
+import { isPreviewEnvironment } from "@/lib/previewEnvironment";
 import { HttpError } from "@/lib/http";
 import { claimStoreVisitAsPartner, createOrUpdatePartnerProfile, getMyPartnerProfile, getStoreVisit, retryStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
 
@@ -187,6 +188,7 @@ export default function StoreVisitComplete() {
                   </form>
                 )}
                 {partnerMessage && <p role="alert" className="mt-3 text-xs leading-5 text-[#8A4E3D]">{partnerMessage}</p>}
+                {isPreviewEnvironment && <Link to="/partner/onboarding-preview?source=scan" className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#3F7652]">Preview the complete salon setup flow <ArrowRight className="size-3.5" aria-hidden="true" /></Link>}
               </div>
             </>
           )}

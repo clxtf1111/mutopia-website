@@ -70,7 +70,7 @@ export default function Dashboard() {
               mode="customer"
               targetPath="/groomer/dashboard"
               className="ml-auto flex items-center"
-              labelClassName="cursor-pointer font-comfortaa text-[14px] font-bold text-[#8B6357] sm:text-sm"
+              labelClassName="cursor-pointer font-comfortaa text-[14px] font-bold text-[#3F7652] sm:text-sm"
               switchClassName="cursor-pointer"
             />
           </div>

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Camera, Check, PawPrint } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Camera, Check, PawPrint, Store } from "lucide-react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrownOutlineButton, OrangeButton } from "@/components/common";
 import { Spinner } from "@/components/common/Spinner";
@@ -59,9 +59,31 @@ function getConfigForArea(area: InspectionArea) {
   return Object.values(INSPECTION_STEPS).flatMap((step) => step.areas).find((item) => item.area === area) ?? null;
 }
 
-export default function StoreVisitInspection() {
+const previewVisit: StoreVisitOut = {
+  id: -1,
+  status: "draft",
+  pet_id: -1,
+  pet_name: "Mochi",
+  store_name: "Cedar Paws Studio",
+  store_address: "Vancouver, BC",
+  store_email: "hello@cedarpaws.example",
+  observations: {},
+  overall_note: "",
+  handover_note: "",
+  overall_professional_impression: "",
+  analysis_status: "not_started",
+  analysis_results: {},
+  analysis_summary: "",
+  partner_claimed: false,
+  created_at: new Date().toISOString(),
+  photos: [],
+};
+
+export default function StoreVisitInspection({ previewMode = false }: { previewMode?: boolean }) {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const token = searchParams.get("token");
+  const previewContext = location.state as { previewPetName?: string; previewBusinessName?: string; previewContactEmail?: string } | null;
   const navigate = useNavigate();
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
   const [photos, setPhotos] = useState<StoreVisitPhotoOut[]>([]);
@@ -75,8 +97,27 @@ export default function StoreVisitInspection() {
   const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [previewSubmitted, setPreviewSubmitted] = useState(false);
+  const previewPhotoId = useRef(-1);
+  const previewObjectUrls = useRef(new Set<string>());
+
+  useEffect(() => () => {
+    previewObjectUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    previewObjectUrls.current.clear();
+  }, []);
 
   const loadVisit = useCallback(async () => {
+    if (previewMode) {
+      setVisit({
+        ...previewVisit,
+        pet_name: previewContext?.previewPetName || previewVisit.pet_name,
+        store_name: previewContext?.previewBusinessName || previewVisit.store_name,
+        store_email: previewContext?.previewContactEmail || previewVisit.store_email,
+      });
+      setPhotos([]);
+      setLoading(false);
+      return;
+    }
     if (!token) return;
     try {
       const result = await getStoreVisit(token);
@@ -98,7 +139,7 @@ export default function StoreVisitInspection() {
     } catch {
       setVisit(null);
     }
-  }, [navigate, token]);
+  }, [navigate, previewContext?.previewBusinessName, previewContext?.previewContactEmail, previewContext?.previewPetName, previewMode, token]);
 
   useEffect(() => {
     void loadVisit().finally(() => setLoading(false));
@@ -116,7 +157,27 @@ export default function StoreVisitInspection() {
   ).length;
 
   const uploadPhotos = async (area: InspectionArea, files: File[]) => {
-    if (!token || files.length === 0) return;
+    if (files.length === 0) return;
+    if (previewMode) {
+      const uploaded = files.map((file) => {
+        const url = URL.createObjectURL(file);
+        previewObjectUrls.current.add(url);
+        return {
+          id: previewPhotoId.current--,
+          area: toStoreArea(area),
+          url,
+          original_filename: file.name,
+          source_mime_type: file.type,
+          size_bytes: file.size,
+          classification: "normal" as const,
+          finding_hints: [],
+          description: "",
+        };
+      });
+      setPhotos((current) => [...current, ...uploaded]);
+      return;
+    }
+    if (!token) return;
     const storeArea = toStoreArea(area);
     setUploadingArea(storeArea);
     try {
@@ -134,6 +195,15 @@ export default function StoreVisitInspection() {
   };
 
   const removePhoto = async (photoId: number) => {
+    if (previewMode) {
+      const removed = photos.find((photo) => photo.id === photoId);
+      if (removed?.url.startsWith("blob:")) {
+        URL.revokeObjectURL(removed.url);
+        previewObjectUrls.current.delete(removed.url);
+      }
+      setPhotos((current) => current.filter((photo) => photo.id !== photoId));
+      return;
+    }
     if (!token) return;
     try {
       await deleteStoreVisitPhoto(token, photoId);
@@ -149,6 +219,15 @@ export default function StoreVisitInspection() {
     hints: string[],
     description: string
   ) => {
+    if (previewMode) {
+      setPhotos((current) => current.map((photo) => photo.id === photoId ? {
+        ...photo,
+        classification,
+        finding_hints: hints,
+        description,
+      } : photo));
+      return;
+    }
     if (!token) return;
     setSavingPhoto(true);
     try {
@@ -171,6 +250,7 @@ export default function StoreVisitInspection() {
 
   const saveObservationTags = async (nextTags: string[]) => {
     setObservationTags(nextTags);
+    if (previewMode) return;
     if (!token) return;
     try {
       await updateStoreVisit(token, { observations: { observation_tags: nextTags } });
@@ -201,7 +281,7 @@ export default function StoreVisitInspection() {
   };
 
   const submit = async () => {
-    if (!token || !visit) return;
+    if (!visit || (!previewMode && !token)) return;
     if (!overallProfessionalImpression) {
       toast.error("Choose your overall professional impression first.");
       setStep(6);
@@ -213,6 +293,12 @@ export default function StoreVisitInspection() {
       toast.error(`Add a photo for each required area. Still needed: ${missing.map((area) => area.label).join(", ")}.`);
       return;
     }
+    if (previewMode) {
+      setPreviewSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (!token) return;
     setSubmitting(true);
     try {
       await submitStoreVisit(token, {
@@ -237,7 +323,32 @@ export default function StoreVisitInspection() {
 
   if (loading) return <div className="flex min-h-[60vh] items-center justify-center"><Spinner /></div>;
 
-  if (!token || !visit) {
+  if (previewMode && previewSubmitted) {
+    return (
+      <main className="mx-auto flex min-h-[60vh] w-full max-w-[720px] flex-col items-center gap-5 px-4 py-10 text-center">
+        <span className="flex size-14 items-center justify-center rounded-full bg-[#E4F1E2] text-[#548454]"><Check className="size-7" /></span>
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#6A9B6D]"><PawPrint className="size-4" /> Sample salon handoff</p>
+        <h1 className="font-comfortaa text-2xl font-bold text-[#4A3C2A]">Grooming report submitted</h1>
+        <p className="max-w-xl text-sm leading-6 text-[#64748B]">This preview shows the completed handoff and the next step for a salon that wants to keep its client and pet records together.</p>
+        <section className="w-full rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 text-left">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Store className="size-4" /> {visit?.store_name}</p>
+          <h2 className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{visit?.pet_name} · grooming summary</h2>
+          <p className="mt-2 text-sm leading-6 text-[#66796A]">{overallProfessionalImpression ? IMPRESSIONS.find(([value]) => value === overallProfessionalImpression)?.[1] : "Professional impression recorded"}. {photos.length} inspection photos and {observationTags.length} observation tags are included in this sample.</p>
+          {handoverNote.trim() && <p className="mt-3 rounded-lg bg-white p-3 text-sm leading-5 text-[#526B57]">{handoverNote}</p>}
+          <p className="mt-4 rounded-lg border border-dashed border-[#BDD4C0] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">Preview only · Nothing was uploaded, saved, or sent to an AI service.</p>
+        </section>
+        <div className="w-full rounded-2xl border border-[#D8E8D9] bg-white p-5 text-left">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">Continue as a salon</p>
+          <h2 className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">Keep the pets you serve in one workspace</h2>
+          <p className="mt-2 text-sm leading-6 text-[#66796A]">Create a salon partner profile to organize client pet records and share local services and promotions.</p>
+          <Link to="/partner/onboarding-preview?source=scan" state={{ onboardingPreview: { businessName: visit?.store_name, contactEmail: visit?.store_email } }} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Preview salon setup <ArrowRight className="size-4" /></Link>
+        </div>
+        <Link to="/partner/preview" className="text-sm font-semibold text-[#3F7652]">Return to salon workspace</Link>
+      </main>
+    );
+  }
+
+  if ((!token && !previewMode) || !visit) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
         <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">This visit link is unavailable</h2>
@@ -252,14 +363,15 @@ export default function StoreVisitInspection() {
   return (
     <main className="min-h-screen bg-[#633479] pb-20">
       <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
+        {previewMode && <p className="mb-4 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs leading-5 text-white">Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.</p>}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-white">
           <PawPrint className="size-4" aria-hidden="true" />
-          <span>In-store grooming</span><span aria-hidden="true">›</span><span>{visit.pet_name}’s report</span>
+            <span>{previewMode ? "Sample salon QR" : "In-store grooming"}</span><span aria-hidden="true">›</span><span>{visit.pet_name}’s report</span>
         </nav>
 
         <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#633479]">Step {Math.min(step, 6)} of 6 · {visit.store_name}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. Photos and notes will be attached to {visit.pet_name}’s care record.</p></div>
+            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#633479]">Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. {previewMode ? "Try the photo and note interactions locally; no information is saved." : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}</p></div>
             <span className="rounded-full bg-[#F1EAF5] px-3 py-1.5 text-xs font-bold text-[#633479]">{completedStepCount}/5 photo steps complete</span>
           </div>
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#EEE8F1]"><div className="h-full rounded-full bg-[#633479] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>

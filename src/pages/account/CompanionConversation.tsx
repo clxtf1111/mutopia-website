@@ -1,0 +1,423 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowRight, Camera, Check, ChevronDown, ClipboardList, FileHeart, HeartPulse, Mic, MicOff, Paperclip, Receipt, Scissors, Send, Sparkles, Stethoscope } from "lucide-react";
+import { Link } from "react-router-dom";
+import { createPetSpend, savePetDailyLog, uploadPetSpendReceipt, type PetOut, type PetSpendingCategory } from "@/lib/api";
+
+export type CompanionScenario = "daily" | "spending" | "grooming" | "medical";
+type AnswerMap = Record<string, string>;
+type Message = { id: number; role: "assistant" | "user"; text: string; files?: string[] };
+type Step = {
+  id: string;
+  prompt: string;
+  field: string;
+  kind: "choice" | "text" | "number" | "date" | "upload";
+  options?: string[];
+  optional?: boolean;
+  placeholder?: string;
+  accept?: string;
+  multiple?: boolean;
+};
+type Props = {
+  pet: PetOut;
+  pets: PetOut[];
+  previewMode: boolean;
+  initialScenario: CompanionScenario;
+  todayCheckIn: "loading" | "saved" | "missing" | "unavailable";
+  onDailySaved: () => void;
+};
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+
+const scenarioItems: { id: CompanionScenario; label: string; icon: typeof HeartPulse }[] = [
+  { id: "daily", label: "Daily check-in", icon: HeartPulse },
+  { id: "spending", label: "Pet spending", icon: Receipt },
+  { id: "grooming", label: "Grooming", icon: Scissors },
+  { id: "medical", label: "Medical visit", icon: Stethoscope },
+];
+
+const scenarioNames: Record<CompanionScenario, string> = {
+  daily: "Daily check-in",
+  spending: "Pet spending",
+  grooming: "Grooming",
+  medical: "Medical visit",
+};
+
+const spendingCategoryMap: Record<string, PetSpendingCategory> = {
+  "Food & treats": "food",
+  Medical: "medical",
+  Grooming: "grooming",
+  Supplies: "supplies",
+  "Daycare & training": "daycare_training",
+  Other: "other",
+};
+
+function today() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function friendlyDate(value: string) {
+  if (!value) return "date not added";
+  return new Date(`${value}T12:00:00`).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
+}
+
+function getSteps(scenario: CompanionScenario, petName: string, pets: PetOut[], answers: AnswerMap): Step[] {
+  if (scenario === "daily") {
+    const steps: Step[] = [
+      { id: "checkinDate", field: "Check-in date", prompt: `Is this check-in for today, or are you remembering another day for ${petName}?`, kind: "date" },
+      { id: "appetite", field: "Appetite", prompt: `Has ${petName} been eating as usual?`, kind: "choice", options: ["Normal", "Changed"] },
+    ];
+    if (answers.appetite === "Changed") steps.push({ id: "appetite_detail", field: "Appetite details", prompt: "What changed with their eating or drinking? A short note is enough.", kind: "text", placeholder: "For example, ate less or skipped breakfast…" });
+    steps.push({ id: "stool", field: "Stool", prompt: "How was their stool today?", kind: "choice", options: ["Normal", "Changed"] });
+    if (answers.stool === "Changed") steps.push({ id: "stool_detail", field: "Stool details", prompt: "What was different? You can mention texture, colour, or frequency.", kind: "text", placeholder: "For example, softer than usual…" });
+    steps.push({ id: "mood", field: "Mood", prompt: `How was ${petName}’s mood?`, kind: "choice", options: ["Good", "Different"] });
+    if (answers.mood === "Different") steps.push({ id: "mood_detail", field: "Mood details", prompt: "What felt different about their mood or behaviour?", kind: "text", placeholder: "For example, quieter, anxious, or less playful…" });
+    steps.push({ id: "activity", field: "Activity", prompt: "How did they move today—walk, play, or rest more than usual?", kind: "choice", options: ["Walked / played", "Less active"] });
+    if (answers.activity === "Less active") steps.push({ id: "activity_detail", field: "Activity details", prompt: "What did you notice about their activity?", kind: "text", placeholder: "For example, shorter walk or skipped play…" });
+    if (answers.activity === "Walked / played") steps.push({ id: "activity_amount", field: "Activity details", prompt: "Want to add a rough walk or play duration or distance? This is optional.", kind: "text", optional: true, placeholder: "For example, a 25-minute walk…" });
+    steps.push(
+      { id: "water", field: "Water", prompt: "Anything different about water or drinking today? Skip if there’s nothing to note.", kind: "text", optional: true, placeholder: "For example, drank more than usual…" },
+      { id: "medication", field: "Medication", prompt: "Did you give any medication today that you want to remember?", kind: "text", optional: true, placeholder: "Medicine and dose, if known…" },
+      { id: "dailyExtra", field: "Anything else", prompt: "Anything else to remember about today?", kind: "text", optional: true, placeholder: "Another small observation…" },
+    );
+    return steps;
+  }
+
+  if (scenario === "spending") {
+    const steps: Step[] = [
+    { id: "receipt", field: "Receipt or order image", prompt: "Want to add a receipt photo or online order screenshot first? You can skip it and just tell me what you bought.", kind: "upload", optional: true, accept: "image/jpeg,image/png,image/webp", placeholder: "Add receipt photo" },
+    { id: "purchase", field: "Purchase", prompt: "What did you buy or pay for? A few words is enough.", kind: "text", optional: Boolean(answers.receipt), placeholder: "Food, a vet visit, a toy…" },
+    { id: "amount", field: "Amount", prompt: "What was the total in Canadian dollars? Receipt recognition is not connected yet, so please confirm the amount.", kind: "number", placeholder: "For example, 42.50" },
+    { id: "spendDate", field: "Purchase date", prompt: "Was that today, or on another date?", kind: "date" },
+    { id: "category", field: "Category", prompt: "Which category fits best?", kind: "choice", options: ["Food & treats", "Medical", "Grooming", "Supplies", "Daycare & training", "Other"] },
+    { id: "spendPet", field: "Pet", prompt: "Was this for ${petName}, another pet, or shared across the household?", kind: "choice", options: [...pets.map((pet) => pet.name), "Household / multiple pets"] },
+    ];
+    return steps.map((step) => ({ ...step, prompt: step.prompt.replace(/\$\{petName\}/g, petName) }));
+  }
+
+  if (scenario === "medical") return [
+    { id: "visitDate", field: "Visit date", prompt: "Was the clinic visit today, or another day?", kind: "date" },
+    { id: "reason", field: "Reason for visit", prompt: `What brought ${petName} to the clinic?`, kind: "text", placeholder: "For example, itchy skin or a routine check-up…" },
+    { id: "symptoms", field: "What you noticed", prompt: "What changes or symptoms did you notice beforehand, and when did they start?", kind: "text", optional: true, placeholder: "Tell me what you observed…" },
+    { id: "clinic", field: "Clinic", prompt: "Which clinic did you visit? You can skip this if you’d rather not add it.", kind: "text", optional: true, placeholder: "Clinic or veterinarian name…" },
+    { id: "findings", field: "Clinic findings", prompt: "What did the veterinarian explain or find? You can use their own words from the paperwork.", kind: "text", optional: true, placeholder: "Diagnosis, test result, or explanation…" },
+    { id: "medication", field: "Medication or treatment", prompt: "Was any medication or treatment recommended? Include the instructions if you have them.", kind: "text", optional: true, placeholder: "Name, dose, or treatment…" },
+    { id: "followUp", field: "Care instructions", prompt: "What should you monitor, and is there a follow-up date to remember?", kind: "text", optional: true, placeholder: "Follow-up instructions…" },
+    { id: "documents", field: "Clinic documents", prompt: "Would you like to attach a visit note, test result, prescription, or invoice?", kind: "upload", optional: true, accept: "image/*,.pdf,application/pdf", multiple: true, placeholder: "Add clinic documents" },
+    { id: "medicalCost", field: "Visit cost", prompt: "Do you want to include what the visit cost? This is optional.", kind: "number", optional: true, placeholder: "Amount in CAD…" },
+    { id: "medicalExtra", field: "Anything else", prompt: "Is there anything else about this visit you’d like to remember?", kind: "text", optional: true, placeholder: "Another detail…" },
+  ];
+
+  return [{
+    id: "groomingAction",
+    field: "Grooming next step",
+    prompt: `What would you like to do for ${petName}?`,
+    kind: "choice",
+    options: ["Book At Your Door Grooming", "I’m at a salon now", "See past grooming summaries"],
+  }];
+}
+
+function flowTestItems(scenario: CompanionScenario) {
+  const common: Record<CompanionScenario, string[]> = {
+    daily: ["Confirm the check-in date", "Appetite and details if changed", "Stool and details if changed", "Mood and details if different", "Activity and details if reduced", "Optional water and medication notes", "Anything else", "Save to this pet’s daily history"],
+    spending: ["Receipt photo or order screenshot (optional)", "What was purchased", "Amount in CAD", "Purchase date", "Category", "Pet or household", "Save to Pet Spending"],
+    grooming: ["Choose booking, salon handoff, or past summaries", "Open the matching next action"],
+    medical: ["Confirm visit date", "Reason for visit", "Observed signs", "Clinic", "Clinic findings or tests", "Medication or treatment", "Care instructions / follow-up", "Documents or invoice", "Optional cost and other note", "Review the visit summary"],
+  };
+  return common[scenario];
+}
+
+function MessageBubble({ message, petName }: { message: Message; petName: string }) {
+  return (
+    <div className={`flex items-end gap-2.5 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+      {message.role === "assistant" && <span className="mb-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#E8F2E8] text-[#3F7652]"><Sparkles className="size-4" aria-hidden="true" /></span>}
+      <div className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[78%] ${message.role === "assistant" ? "rounded-bl-sm border border-[#E3ECE3] bg-white text-[#4E6251]" : "rounded-br-sm bg-[#3F7652] text-white"}`}>
+        <p className="whitespace-pre-wrap">{message.text}</p>
+        {message.files?.length ? <ul className={`mt-2 space-y-1 border-t pt-2 text-xs ${message.role === "assistant" ? "border-[#E8F0E8] text-[#5C715F]" : "border-white/20 text-white/90"}`}>{message.files.map((file) => <li key={file} className="flex items-center gap-1.5"><Paperclip className="size-3" aria-hidden="true" />{file}</li>)}</ul> : null}
+      </div>
+      {message.role === "user" && <span className="mb-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#F1F5F1] text-[#58715D] text-[9px] font-bold" aria-label={petName + "’s owner"}>YOU</span>}
+    </div>
+  );
+}
+
+function FlowGuide({ scenario, steps, currentStepId, answers, previewMode }: { scenario: CompanionScenario; steps: Step[]; currentStepId: string | null; answers: AnswerMap; previewMode: boolean }) {
+  const plannedSteps = flowTestItems(scenario);
+  const completedCount = Object.keys(answers).filter((key) => answers[key].trim()).length;
+  const currentStep = steps.find((step) => step.id === currentStepId);
+  return (
+    <div className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2"><div><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[#64866A]">Tester view</p><h3 className="mt-1 font-comfortaa text-base font-bold text-[#315B42]">Conversation flow</h3></div><span className="rounded-full bg-[#F0F7F0] px-2.5 py-1 text-[10px] font-bold text-[#58715D]">{previewMode ? "Preview only" : "Test guide"}</span></div>
+      <p className="mt-2 text-xs leading-5 text-[#718174]">See the complete path and collected fields without finishing the chat.</p>
+      <div className="mt-3 flex items-center justify-between rounded-lg bg-[#F7FBF7] px-3 py-2"><span className="text-xs font-semibold text-[#58715D]">{scenarioNames[scenario]}</span><span className="text-[10px] tabular-nums text-[#718174]">{completedCount} captured</span></div>
+      <ol className="mt-3 space-y-2.5">{plannedSteps.map((item, index) => {
+        const finished = index < completedCount;
+        const current = currentStep ? item.toLowerCase().includes(currentStep.field.toLowerCase().split(" ")[0]) : false;
+        return <li key={item} className="flex gap-2.5"><span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${finished ? "bg-[#E3F0E3] text-[#416B4A]" : current ? "bg-[#3F7652] text-white" : "bg-[#F1F4F1] text-[#829184]"}`}>{finished ? <Check className="size-3" aria-hidden="true" /> : index + 1}</span><span className={`text-xs leading-5 ${current ? "font-bold text-[#315B42]" : "text-[#687B6C]"}`}>{item}</span></li>;
+      })}</ol>
+      <div className="mt-4 border-t border-[#E8F0E8] pt-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#64866A]">Proactive prompts</p><div className="mt-2 space-y-2 text-xs leading-5 text-[#687B6C]"><p><strong className="text-[#526B57]">Check-in:</strong> can use today’s saved-record status. Connected.</p><p><strong className="text-[#526B57]">Grooming due:</strong> needs a real last-visit date.</p><p><strong className="text-[#526B57]">Food running low:</strong> needs household inventory.</p><p><strong className="text-[#526B57]">Care Summary ready:</strong> needs the scheduled summary service.</p><p><strong className="text-[#526B57]">Groomer arriving:</strong> needs a booking status event.</p></div></div>
+      {previewMode && <div className="mt-4 rounded-xl bg-[#FBF6EE] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7140]">Example notifications · sample only</p><p className="mt-2 text-xs leading-5 text-[#755B3B]">“Mochi’s grooming may be due soon.”<br />“Your two-week Care Summary is ready.”<br />“Your groomer is on the way.”</p></div>}
+    </div>
+  );
+}
+
+export default function CompanionConversation({ pet, pets, previewMode, initialScenario, todayCheckIn, onDailySaved }: Props) {
+  const [scenario, setScenario] = useState<CompanionScenario>(initialScenario);
+  const [answers, setAnswers] = useState<AnswerMap>({});
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [currentStepId, setCurrentStepId] = useState<string | null>(null);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [pickedDate, setPickedDate] = useState(today());
+  const [draft, setDraft] = useState("");
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
+  const [showSummary, setShowSummary] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [listening, setListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const [testGuideOpen, setTestGuideOpen] = useState(false);
+  const [resetSequence, setResetSequence] = useState(0);
+  const [messageNumber, setMessageNumber] = useState(2);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const speechRef = useRef<SpeechRecognitionLike | null>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const steps = useMemo(() => getSteps(scenario, pet.name, pets, answers), [scenario, pet.name, pets, answers]);
+  const currentStep = currentStepId ? steps.find((step) => step.id === currentStepId) ?? null : null;
+  const scenarioTitle = scenarioNames[scenario];
+
+  useEffect(() => {
+    const opening = scenario === "daily"
+      ? `Hi! I’m here for ${pet.name}’s everyday care. Let’s keep a quick note together.`
+      : `Hi! I can help with ${scenarioTitle.toLowerCase()} for ${pet.name}. I’ll ask one thing at a time.`;
+    const first = getSteps(scenario, pet.name, pets, {})[0];
+    setAnswers({});
+    setMessages([{ id: 1, role: "assistant", text: opening }, { id: 2, role: "assistant", text: first.prompt }]);
+    setCurrentStepId(first.id);
+    setMessageNumber(3);
+    setDatePickerOpen(false);
+    setPickedDate(today());
+    setDraft("");
+    setReceipt(null);
+    setMedicalFiles([]);
+    setShowSummary(false);
+    setSaveMessage("");
+    setErrorMessage("");
+  }, [scenario, pet.id, pet.name, pets, scenarioTitle, resetSequence]);
+
+  useEffect(() => {
+    messageListRef.current?.scrollTo({ top: messageListRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, showSummary]);
+
+  useEffect(() => () => speechRef.current?.stop(), []);
+
+  const addMessages = (next: Array<Omit<Message, "id">>) => {
+    setMessages((current) => [...current, ...next.map((message) => ({ ...message, id: messageNumber + next.indexOf(message) }))]);
+    setMessageNumber((current) => current + next.length);
+  };
+
+  const submitAnswer = (rawAnswer: string, files?: string[]) => {
+    if (!currentStep) return;
+    if (currentStep.id === "checkinDate" && rawAnswer === "Another date" || currentStep.id === "spendDate" && rawAnswer === "Another date" || currentStep.id === "visitDate" && rawAnswer === "Another date") {
+      addMessages([{ role: "user", text: "Another date" }, { role: "assistant", text: "Sure. Choose the date you went." }]);
+      setDatePickerOpen(true);
+      setErrorMessage("");
+      return;
+    }
+    let value = rawAnswer;
+    if (["checkinDate", "spendDate", "visitDate"].includes(currentStep.id) && rawAnswer === "Today") value = today();
+    if (currentStep.optional && rawAnswer === "Skip") value = "";
+    if (!currentStep.optional && !value.trim()) {
+      setErrorMessage("Please answer this question, or choose one of the quick replies.");
+      return;
+    }
+    const nextAnswers = { ...answers, [currentStep.id]: value };
+    if (scenario === "daily" && ["appetite", "stool", "mood", "activity"].includes(currentStep.id)) {
+      if (currentStep.id === "appetite" || currentStep.id === "stool") nextAnswers[currentStep.id] = rawAnswer === "Normal" ? "Normal" : "Changed";
+      if (currentStep.id === "mood") nextAnswers.mood = rawAnswer === "Good" ? "Good" : "Different";
+      if (currentStep.id === "activity") nextAnswers.activity = rawAnswer === "Walked / played" ? "Walked / played" : "Less active";
+    }
+    setAnswers(nextAnswers);
+    setDatePickerOpen(false);
+    setDraft("");
+    setErrorMessage("");
+    const displayAnswer = rawAnswer === "Today" ? `Today · ${friendlyDate(today())}` : ["checkinDate", "spendDate", "visitDate"].includes(currentStep.id) ? friendlyDate(value) : rawAnswer || "Skip for now";
+    const activeIndex = steps.findIndex((step) => step.id === currentStep.id);
+    const nextSteps = getSteps(scenario, pet.name, pets, nextAnswers);
+    const nextStep = nextSteps[activeIndex + 1];
+    if (nextStep) {
+      addMessages([{ role: "user", text: displayAnswer, ...(files?.length ? { files } : {}) }, { role: "assistant", text: nextStep.prompt }]);
+      setCurrentStepId(nextStep.id);
+    } else {
+      const doneText = scenario === "grooming" ? "Great, here’s the next step." : scenario === "medical" ? `Thanks. I’ve gathered the visit details for ${pet.name}. Review the draft below and correct anything before it is saved.` : scenario === "daily" ? `Thanks for the update about ${pet.name}. Here’s what I heard—check it before saving.` : "Got it. Here’s the spending record for you to review.";
+      addMessages([{ role: "user", text: displayAnswer, ...(files?.length ? { files } : {}) }, { role: "assistant", text: doneText }]);
+      setCurrentStepId(null);
+      setShowSummary(true);
+    }
+  };
+
+  const sendDraft = (event?: FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    if (!draft.trim()) {
+      setErrorMessage("Type a reply or tap one of the quick answers.");
+      return;
+    }
+    submitAnswer(draft.trim());
+  };
+
+  const handleFileChange = (files: FileList | null) => {
+    if (!currentStep || !files?.length) return;
+    const selected = Array.from(files);
+    if (currentStep.id === "receipt") setReceipt(selected[0]);
+    if (currentStep.id === "documents") setMedicalFiles(selected);
+    const names = selected.map((file) => file.name);
+    submitAnswer(`Attached ${names.length === 1 ? names[0] : `${names.length} files`}`, names);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const chooseScenario = (next: CompanionScenario) => {
+    if (next !== scenario) setScenario(next);
+    else setResetSequence((current) => current + 1);
+  };
+
+  const startVoice = () => {
+    const SpeechRecognition = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceNotice("Voice input is not available in this browser. You can still type or use your device’s dictation.");
+      return;
+    }
+    speechRef.current?.stop();
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-CA";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event) => setDraft(Array.from(event.results).map((result) => result[0]?.transcript ?? "").join(" ").trim());
+    recognition.onerror = () => { setListening(false); setVoiceNotice("Microphone access was not available. Check browser permission and try again."); };
+    recognition.onend = () => setListening(false);
+    speechRef.current = recognition;
+    setListening(true);
+    setVoiceNotice("Listening… speak naturally, then tap the microphone to finish.");
+    recognition.start();
+  };
+
+  const handleComposerKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendDraft();
+    }
+  };
+
+  const saveDaily = async () => {
+    const date = answers.checkinDate || today();
+    const hasMissingDetail = (answers.appetite === "Changed" && !answers.appetite_detail?.trim()) || (answers.stool === "Changed" && !answers.stool_detail?.trim()) || (answers.mood === "Different" && !answers.mood_detail?.trim()) || (answers.activity === "Less active" && !answers.activity_detail?.trim());
+    if (hasMissingDetail) { setErrorMessage("Add the detail for the change you reported before saving."); return; }
+    setIsSaving(true); setErrorMessage("");
+    if (previewMode) { setSaveMessage("Preview only — this check-in was not saved."); setIsSaving(false); return; }
+    try {
+      const note = [answers.activity_detail ? `Activity note: ${answers.activity_detail}` : "", answers.activity_amount ? `Activity: ${answers.activity_amount}` : "", answers.dailyExtra ?? ""].filter(Boolean).join("\n");
+      await savePetDailyLog(pet.id, {
+        log_date: date,
+        appetite_status: answers.appetite === "Changed" ? "changed" : "normal",
+        appetite_details: answers.appetite_detail ?? "",
+        mood_status: answers.mood === "Different" ? "different" : "good",
+        mood_details: answers.mood_detail ?? "",
+        stool_status: answers.stool === "Changed" ? "changed" : "normal",
+        stool_details: answers.stool_detail ?? "",
+        activity_minutes: null,
+        activity_distance_km: null,
+        water_note: answers.water ?? "",
+        medication_note: answers.medication ?? "",
+        notes: [`Movement today: ${answers.activity ?? "Walked / played"}`, note].filter(Boolean).join("\n"),
+      });
+      onDailySaved();
+      setSaveMessage(`${pet.name}’s check-in was saved to Care History.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not save this check-in.");
+    } finally { setIsSaving(false); }
+  };
+
+  const saveSpend = async () => {
+    const amount = Number(answers.amount);
+    if (!Number.isFinite(amount) || amount <= 0) { setErrorMessage("I still need the total amount before I can save this expense."); return; }
+    setIsSaving(true); setErrorMessage("");
+    if (previewMode) { setSaveMessage("Preview only — this spending record was not saved."); setIsSaving(false); return; }
+    const petOption = pets.find((item) => item.name === answers.spendPet);
+    try {
+      const saved = await createPetSpend({
+        spend_date: answers.spendDate || today(),
+        category: spendingCategoryMap[answers.category] ?? "other",
+        amount,
+        pet_id: petOption?.id ?? null,
+        description: answers.purchase?.trim() || "Receipt attached",
+      });
+      setSaveMessage("The spending record was saved.");
+      if (receipt) {
+        try { await uploadPetSpendReceipt(saved.id, receipt); }
+        catch { setSaveMessage("The spending record was saved, but its receipt photo could not be uploaded."); }
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not save this expense.");
+    } finally { setIsSaving(false); }
+  };
+
+  const previewMedical = () => {
+    if (!answers.reason?.trim() && medicalFiles.length === 0) { setErrorMessage("Tell me the reason for the visit or attach a clinic document to make a summary."); return; }
+    setSaveMessage("Visit summary preview ready. Saving to Care History and document analysis are not connected yet.");
+  };
+
+  const groomingDestination = answers.groomingAction === "Book At Your Door Grooming" ? "/booking" : answers.groomingAction === "I’m at a salon now" ? "/grooming/store-qr" : previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history";
+  const careHistoryDestination = previewMode ? `/preview/care-history?tab=${scenario === "medical" ? "medical" : "summary"}` : "/account/reports";
+  const completedAnswers = Object.entries(answers).filter(([, value]) => value.trim());
+
+  return (
+    <div className={previewMode ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]" : "grid gap-4"}>
+      {previewMode && <details className="rounded-xl border border-[#D8E8D9] bg-white p-3 lg:hidden" open={testGuideOpen} onToggle={(event) => setTestGuideOpen((event.currentTarget as HTMLDetailsElement).open)}><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-[#315B42]">Review the test flow <ChevronDown className="size-4" aria-hidden="true" /></summary><div className="mt-3"><FlowGuide scenario={scenario} steps={steps} currentStepId={currentStepId} answers={answers} previewMode={previewMode} /></div></details>}
+
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-[#D8E8D9] bg-white shadow-sm" aria-label={`${scenarioTitle} conversation`}>
+        <header className="flex flex-wrap items-center gap-3 border-b border-[#E8F0E8] px-4 py-4 sm:px-5"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EAF4EA] text-[#3F7652]"><Sparkles className="size-5" aria-hidden="true" /></span><div className="min-w-0"><h2 className="font-comfortaa text-sm font-bold text-[#315B42]">Pet Companion</h2><p className="mt-1 text-xs text-[#66796A]">Talking about {pet.name}</p></div><span className="ml-auto rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{scenarioTitle}</span></header>
+
+        <nav className="flex gap-2 overflow-x-auto border-b border-[#E8F0E8] px-4 py-3 sm:px-5" aria-label="Care topics">{scenarioItems.map(({ id, label, icon: ItemIcon }) => <button key={id} type="button" onClick={() => chooseScenario(id)} aria-pressed={scenario === id} className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${scenario === id ? "border-[#7EAA82] bg-[#EAF4EA] text-[#315B42]" : "border-[#E2EAE2] bg-white text-[#647565] hover:border-[#A9C8AD]"}`}><ItemIcon className="size-4" aria-hidden="true" />{label}</button>)}</nav>
+
+        {previewMode && <div className="flex items-start gap-2 border-b border-[#E8F0E8] bg-[#F7FBF7] px-4 py-2.5 text-[11px] leading-5 text-[#58715D] sm:px-5"><ClipboardList className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Local preview · sample pet data only · no messages or records are sent or saved.</div>}
+
+        <div ref={messageListRef} className="flex min-h-[340px] max-h-[54vh] flex-col gap-4 overflow-y-auto bg-[#FBFDFB] px-4 py-5 sm:min-h-[420px] sm:px-5 sm:py-6" aria-live="polite">{messages.map((message) => <MessageBubble key={message.id} message={message} petName={pet.name} />)}
+          {showSummary && <div className="ml-10 max-w-[92%] rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:max-w-[82%]">
+            <p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><FileHeart className="size-4" aria-hidden="true" />{scenario === "medical" ? "Medical visit draft" : scenario === "daily" ? "Today’s care note" : scenario === "spending" ? "Spending note" : "Next step"}</p>
+            {scenario === "grooming" ? <><p className="text-sm leading-6 text-[#526B57]">{answers.groomingAction}</p>{previewMode ? answers.groomingAction === "See past grooming summaries" ? <Link to={groomingDestination} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">Open Care History<ArrowRight className="size-4" aria-hidden="true" /></Link> : <button type="button" onClick={() => setSaveMessage("Sample action only — booking and QR-code services are not connected to this preview.")} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">{answers.groomingAction === "I’m at a salon now" ? "Open salon QR code" : "Continue"}<ArrowRight className="size-4" aria-hidden="true" /></button> : <Link to={groomingDestination} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">{answers.groomingAction === "I’m at a salon now" ? "Open salon QR code" : answers.groomingAction === "See past grooming summaries" ? "Open Care History" : "Continue"}<ArrowRight className="size-4" aria-hidden="true" /></Link>}{saveMessage && <p role="status" className="mt-3 text-xs text-[#416B4A]">{saveMessage}</p>}</> : <>
+              <p className="mb-3 text-sm font-bold text-[#315B42]">{pet.name} · {friendlyDate(answers.checkinDate || answers.spendDate || answers.visitDate || today())}</p>
+              <dl className="space-y-2">{completedAnswers.filter(([key]) => !["checkinDate", "spendDate", "visitDate", "receipt", "documents", "spendPet"].includes(key)).map(([key, value]) => <div key={key} className="grid gap-1 border-t border-[#EEF3EE] pt-2 sm:grid-cols-[130px_1fr]"><dt className="text-xs font-semibold capitalize text-[#708173]">{key.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}</dt><dd className="whitespace-pre-wrap text-sm text-[#526B57]">{value}</dd></div>)}</dl>
+              {(receipt || medicalFiles.length > 0) && <p className="mt-3 flex items-center gap-1.5 text-xs text-[#58715D]"><Paperclip className="size-3.5" aria-hidden="true" />{[receipt?.name, ...medicalFiles.map((file) => file.name)].filter(Boolean).join(" · ")}</p>}
+              {scenario === "medical" && <p className="mt-3 rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs leading-5 text-[#58715D]">This is your note of what happened. Clinic diagnoses and instructions stay attributed to the veterinarian’s source documents.</p>}
+              {saveMessage && <p role="status" className="mt-3 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs leading-5 text-[#416B4A]">{saveMessage}</p>}
+              {errorMessage && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#9B4E35]">{errorMessage}</p>}
+              {!saveMessage && <div className="mt-4 flex flex-wrap items-center gap-2">{scenario === "daily" && <button type="button" onClick={() => void saveDaily()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save check-in"}<ArrowRight className="size-4" aria-hidden="true" /></button>}{scenario === "spending" && <button type="button" onClick={() => void saveSpend()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save spending record"}<ArrowRight className="size-4" aria-hidden="true" /></button>}{scenario === "medical" && <button type="button" onClick={previewMedical} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">Preview visit summary<ArrowRight className="size-4" aria-hidden="true" /></button>}<button type="button" onClick={() => chooseScenario(scenario)} className="rounded-lg border border-[#CFE0D0] px-3 py-2.5 text-sm font-semibold text-[#3F7652]">Start again</button><Link to={careHistoryDestination} className="ml-auto text-xs font-semibold text-[#3F7652]">Care History</Link></div>}
+            </>}
+          </div>}
+        </div>
+
+        {currentStep && <div className="border-t border-[#E8F0E8] bg-white px-3 py-3 sm:px-4">
+          {currentStep.options?.length ? <div className="mb-2 flex flex-wrap gap-2" aria-label="Quick replies">{currentStep.options.map((option) => <button key={option} type="button" onClick={() => submitAnswer(option)} className="rounded-full border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-1.5 text-xs font-semibold text-[#3F7652] hover:bg-[#EEF6EE]">{option}</button>)}{currentStep.optional && <button type="button" onClick={() => submitAnswer("Skip")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-medium text-[#738175]">Skip</button>}</div> : null}
+          {currentStep.kind === "date" && datePickerOpen ? <div className="mb-2 flex flex-wrap items-end gap-2"><label className="text-xs font-semibold text-[#58715D]">Date<input type="date" max={today()} value={pickedDate} onChange={(event) => setPickedDate(event.target.value)} className="mt-1 block rounded-lg border border-[#D8E8D9] px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><button type="button" onClick={() => submitAnswer(pickedDate)} className="rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white">Use this date</button></div> : null}
+          {currentStep.kind === "date" && !datePickerOpen && <div className="mb-2 flex gap-2"><button type="button" onClick={() => submitAnswer("Today")} className="rounded-full border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-1.5 text-xs font-semibold text-[#3F7652]">Today</button><button type="button" onClick={() => submitAnswer("Another date")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-semibold text-[#647565]">Another date…</button></div>}
+          {currentStep.kind === "upload" && <div className="mb-2 flex items-center gap-2"><input ref={fileInputRef} type="file" accept={currentStep.accept} multiple={currentStep.multiple} capture={currentStep.id === "receipt" ? "environment" : undefined} className="sr-only" onChange={(event) => handleFileChange(event.target.files)} aria-label={currentStep.id === "receipt" ? "Attach a receipt photo" : "Attach clinic documents"} /><button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-2 text-xs font-semibold text-[#3F7652]"><Camera className="size-4" aria-hidden="true" />{currentStep.placeholder}</button>{currentStep.optional && <button type="button" onClick={() => submitAnswer("Skip")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-medium text-[#738175]">Skip for now</button>}</div>}
+          {currentStep.kind !== "date" && currentStep.kind !== "upload" && <form onSubmit={sendDraft} className="flex items-end gap-2 rounded-2xl border border-[#D8E8D9] bg-white p-2 focus-within:border-[#77A581] focus-within:ring-2 focus-within:ring-[#77A581]/15"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} placeholder={currentStep.placeholder ?? (currentStep.kind === "number" ? "Type an amount…" : "Reply to your companion…")} className="max-h-28 min-h-10 flex-1 resize-y border-0 bg-transparent px-2 py-2 text-sm leading-5 text-[#3D5142] outline-none placeholder:text-[#94A295]" aria-label={`Your reply to ${currentStep.field}`} /><button type="button" onClick={() => { if (listening) { speechRef.current?.stop(); setListening(false); } else startVoice(); }} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening} className={`flex size-10 shrink-0 items-center justify-center rounded-full ${listening ? "bg-[#DCEEDD] text-[#315B42]" : "bg-[#F2F8F2] text-[#3F7652]"}`}>{listening ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}</button><button type="submit" aria-label="Send reply" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#3F7652] text-white hover:bg-[#315F42]"><Send className="size-4" aria-hidden="true" /></button></form>}
+          {currentStep.optional && currentStep.kind !== "upload" && <button type="button" onClick={() => submitAnswer("Skip")} className="mt-2 px-2 text-xs font-medium text-[#738175]">Skip this question</button>}
+          {(voiceNotice || errorMessage) && <p role={errorMessage ? "alert" : "status"} className={`mt-2 text-xs ${errorMessage ? "text-[#9B4E35]" : "text-[#64866A]"}`}>{errorMessage || voiceNotice}</p>}
+          <p className="mt-2 px-1 text-[10px] text-[#8B978C]">A guided conversation, not a form · Shift + Enter for a new line</p>
+        </div>}
+      </section>
+
+      {previewMode && <aside className="hidden lg:block"><div className="sticky top-4"><FlowGuide scenario={scenario} steps={steps} currentStepId={currentStepId} answers={answers} previewMode={previewMode} /></div></aside>}
+      {!previewMode && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1EAE1] bg-white px-4 py-3"><p className="flex items-center gap-2 text-xs leading-5 text-[#687B6C]"><ClipboardList className="size-4 shrink-0 text-[#5F8A67]" aria-hidden="true" />{todayCheckIn === "saved" ? "Today’s check-in is already saved." : todayCheckIn === "missing" ? "No check-in has been saved today yet." : "Your care notes and visit summaries stay in Care History."}</p><Link to="/account/notifications" className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#3F7652]">Updates & reminders<ArrowRight className="size-4" aria-hidden="true" /></Link></div>}
+    </div>
+  );
+}

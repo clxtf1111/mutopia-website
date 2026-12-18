@@ -31,7 +31,7 @@ export default function ShareAndEarnCard() {
   // 如果 userInfo 还未加载，显示加载状态
   if (!userInfo) {
     return (
-      <div className="rounded-xl border-2 border-[#DE6A07] bg-white p-7 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
+      <div className="rounded-xl border-2 border-[#91B69A] bg-white p-7 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
         <div className="text-[#4A3C2A] text-sm">Loading...</div>
       </div>
     );
@@ -40,12 +40,12 @@ export default function ShareAndEarnCard() {
   // 如果没有推荐码，仍然显示卡片但显示提示信息
   if (!referralCode) {
     return (
-      <div className="flex flex-col gap-7 rounded-xl border-2 border-[#DE6A07] bg-white p-5 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
+        <div className="flex flex-col gap-7 rounded-xl border-2 border-[#91B69A] bg-white p-5 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
         {/* Header */}
         <div className="flex items-center gap-2">
-          <Icon name="gift" className="w-5 h-5 text-[#DE6A07] shrink-0" />
+          <Icon name="gift" className="w-5 h-5 text-[#4F8060] shrink-0" />
           <h2 className="font-comfortaa font-medium text-[15.75px] sm:text-base text-[#4A3C2A]">
-            Share & Earn
+            Booking referral credit
           </h2>
         </div>
 
@@ -53,10 +53,10 @@ export default function ShareAndEarnCard() {
         <div className="flex flex-col gap-6 px-[27px] text-left sm:pb-[27px]">
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
             Invite a friend to book our service and you'll both get{" "}
-            <span className="font-bold text-[#DE6A07]">$10.00 (2x$5.00) Credit</span>.
+            <span className="font-bold text-[#3F7652]">$10.00 (2x$5.00) booking credit</span>.
           </p>
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
-            Your referral code will be available soon.
+            This existing booking credit is separate from Mutopia Rewards points.
           </p>
         </div>
       </div>
@@ -64,13 +64,13 @@ export default function ShareAndEarnCard() {
   }
 
   return (
-    <div className="flex flex-col justify-between gap-7 rounded-xl border-2 border-[#DE6A07] bg-white p-5 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
+      <div className="flex flex-col justify-between gap-7 rounded-xl border-2 border-[#91B69A] bg-white p-5 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
       <div className="flex flex-col gap-7">
         {/* Header */}
         <div className="flex items-center gap-2">
-          <Icon name="gift" className="w-6 h-6 text-[#DE6A07] shrink-0" />
+          <Icon name="gift" className="w-6 h-6 text-[#4F8060] shrink-0" />
           <h2 className="font-comfortaa font-medium text-[15.75px] sm:text-base text-[#4A3C2A]">
-            Share & Earn
+            Booking referral credit
           </h2>
         </div>
 
@@ -78,18 +78,18 @@ export default function ShareAndEarnCard() {
         <div className="flex flex-col gap-6 px-[27px] text-left">
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
             Invite a friend to book our service and you'll both get{" "}
-            <span className="font-bold text-[#DE6A07]">$10.00 (2x$5.00) Credit</span>.
+            <span className="font-bold text-[#3F7652]">$10.00 (2x$5.00) booking credit</span>.
           </p>
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
-            Copy your unique code below to your friend and enjoy the credit in 3 months.
+            Copy your booking referral code to your friend. This booking credit is separate from Mutopia Rewards points.
           </p>
         </div>
       </div>
 
       {/* Referral Code */}
-      <div className="flex h-[38px] items-center justify-between rounded-xl border border-[#8B6357] bg-white px-[11.5px] py-px">
+      <div className="flex h-[38px] items-center justify-between rounded-xl border border-[#8EAE93] bg-white px-[11.5px] py-px">
         <div className="flex items-center gap-2">
-          <Icon name="gift" className="w-5 h-5 text-[#DE6A07] shrink-0" />
+          <Icon name="gift" className="w-5 h-5 text-[#4F8060] shrink-0" />
           <span className="font-comfortaa font-semibold text-[#4A3C2A] text-[12.25px] sm:text-base">
             {referralCode}
           </span>
@@ -100,7 +100,7 @@ export default function ShareAndEarnCard() {
             "font-comfortaa font-medium text-[14px] sm:text-sm transition-colors cursor-pointer",
             copied
               ? "text-green-500"
-              : "text-[#DE6A07] hover:text-[#DE6A07]/80"
+              : "text-[#3F7652] hover:text-[#315F42]"
           )}
         >
           {copied ? "Copied!" : "Copy"}
