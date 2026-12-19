@@ -2231,10 +2231,15 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   {group.refunds.map((refund) => (
                     <div key={refund.id} className="mt-4 text-sm">
                       {refund.status === "pending" ? <h4 className="py-2 font-bold">Refund pending</h4> : null}
-                      {(refund.items ?? [{ label: "Refund", amount: refund.subtotal }]).map((line, index) => (
+                      {(refund.items ?? (refund.subtotal ? [{ label: "Refund", amount: refund.subtotal }] : [])).map((line, index) => (
                         <div key={index} className="flex justify-between gap-3 py-2"><span>{line.label}</span><span>-{formatAmount(line.amount, "$0.00")}</span></div>
                       ))}
-                      {parseAmount(refund.gst) > 0 ? <div className="flex justify-between gap-3 py-2 text-[#6B7280]"><span>{receipt.gst_label}</span><span>-{formatAmount(refund.gst, "$0.00")}</span></div> : null}
+                      {refund.gst === null || parseAmount(refund.gst) > 0 ? (
+                        <div className="flex justify-between gap-3 py-2 text-[#6B7280]">
+                          <span>{receipt.gst_label}</span>
+                          <span>{refund.gst === null ? "Pending review" : `-${formatAmount(refund.gst, "$0.00")}`}</span>
+                        </div>
+                      ) : null}
                       <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>Refund total</span><span>-{formatAmount(refund.total, "$0.00")}</span></div>
                     </div>
                   ))}

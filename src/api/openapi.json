@@ -5221,6 +5221,8 @@
                     "refunds": { "type": "array", "items": {
                       "type": "object",
                       "properties": {
+                        "gst": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "subtotal": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "items": { "type": "array", "items": {
                           "type": "object",
                           "properties": { "label": { "type": "string" }, "amount": { "type": "string" } },

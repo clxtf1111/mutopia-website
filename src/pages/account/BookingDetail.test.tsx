@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BookingDetail from "./BookingDetail";
@@ -825,7 +825,8 @@ describe("BookingDetail", () => {
     expect(createTipSession).toHaveBeenCalledWith(127, "0.00");
   });
 
-  it("shows separate service and membership refund amounts in the receipt", async () => {
+  it.each(["known", "pending"])("shows the refund receipt when GST is %s", async (gstStatus) => {
+    const gstKnown = gstStatus === "known";
     renderBookingDetail(makeCompletedBooking({
       receipt: {
         number: "MUTOP-2026-0127", pet_name: "Hugui", groomer_name: "Laura", scheduled: "May 24, 2026",
@@ -834,8 +835,9 @@ describe("BookingDetail", () => {
           id: 1, kind: "deposit", created_at: "May 23, 2026", subtotal: "130.00", gst: "6.50", total: "136.50",
           items: [{ label: "Full grooming", amount: "100.00" }, { label: "Membership fee", amount: "30.00" }],
           refunds: [{
-            id: 2, status: "paid", reason: "Canceled", created_at: "May 24, 2026", subtotal: "100.00", gst: "5.00", total: "105.00",
-            items: [{ label: "Service refund", amount: "70.00" }, { label: "Membership refund", amount: "30.00" }],
+            id: 2, status: "paid", reason: "Canceled", created_at: "May 24, 2026",
+            subtotal: gstKnown ? "100.00" : null, gst: gstKnown ? "5.00" : null, total: "105.00",
+            items: gstKnown ? [{ label: "Service refund", amount: "70.00" }, { label: "Membership refund", amount: "30.00" }] : [],
           }],
         }],
       },
@@ -843,9 +845,15 @@ describe("BookingDetail", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
 
-    expect(screen.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
-    expect(screen.getByText("Membership refund").parentElement).toHaveTextContent("-$30.00");
-    expect(screen.getByText("Refund total").parentElement).toHaveTextContent("-$105.00");
+    const receipt = within(screen.getByRole("dialog"));
+    if (gstKnown) {
+      expect(receipt.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
+      expect(receipt.getByText("Membership refund").parentElement).toHaveTextContent("-$30.00");
+    } else {
+      expect(receipt.getByText("Pending review").parentElement).toHaveTextContent("GST (5%)");
+      expect(receipt.queryByText("Service refund")).not.toBeInTheDocument();
+    }
+    expect(receipt.getByText("Refund total").parentElement).toHaveTextContent("-$105.00");
   });
 
   it("shows a review card for a completed reviewed booking", async () => {
