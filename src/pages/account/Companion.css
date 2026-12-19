@@ -1,0 +1,106 @@
+/* ==========================================================================
+   MUTOPIA PET COMPANION — SCOPED STYLES (.companion-workspace)
+   Scoped strictly to /account/companion so styles never leak into
+   other account, booking, grooming, or landing routes.
+   ========================================================================== */
+
+.companion-workspace {
+  --cmp-canvas: #FAF7F4;
+  --cmp-surface: #FFFFFF;
+  --cmp-green: #587538;
+  --cmp-green-hover: #47602C;
+  --cmp-green-accent: #94B46E;
+  --cmp-green-soft: #F1F6EB;
+  --cmp-green-border: #D4E2C3;
+  --cmp-brown: #8B6357;
+  --cmp-brown-border: #DECFC7;
+  --cmp-espresso: #352D2A;
+
+  color: var(--cmp-espresso);
+  -webkit-font-smoothing: antialiased;
+}
+
+.companion-workspace .cmp-brand-font {
+  font-family: "Comfortaa", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.companion-workspace .cmp-composer-shell {
+  background-color: var(--cmp-surface);
+  border: 1.5px solid var(--cmp-brown-border);
+  box-shadow: 0 12px 32px -12px rgba(53, 45, 42, 0.1), 0 2px 6px rgba(53, 45, 42, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.companion-workspace .cmp-composer-shell:focus-within {
+  border-color: var(--cmp-green);
+  box-shadow: 0 14px 36px -12px rgba(88, 117, 56, 0.18), 0 0 0 4px rgba(148, 180, 110, 0.18);
+}
+
+.companion-workspace .cmp-btn-primary {
+  background-color: var(--cmp-green);
+  color: #FFFFFF;
+  border: 1.5px solid var(--cmp-green);
+  box-shadow: 0 8px 20px -6px rgba(88, 117, 56, 0.36);
+  transition: all 0.18s ease;
+}
+
+.companion-workspace .cmp-btn-primary:hover {
+  background-color: var(--cmp-green-hover);
+  border-color: var(--cmp-green-hover);
+  transform: translateY(-1px);
+}
+
+.companion-workspace .cmp-chip-starter {
+  background-color: var(--cmp-surface);
+  border: 1px solid #E5D9D2;
+  color: #5D4D46;
+  transition: all 0.16s ease;
+}
+
+.companion-workspace .cmp-chip-starter:hover {
+  border-color: var(--cmp-green-accent);
+  background-color: var(--cmp-green-soft);
+  color: var(--cmp-espresso);
+  transform: translateY(-1px);
+}
+
+.companion-workspace .cmp-chip-reply {
+  background-color: var(--cmp-surface);
+  border: 1.5px solid #CFE0B8;
+  color: var(--cmp-green);
+  transition: all 0.16s ease;
+}
+
+.companion-workspace .cmp-chip-reply:hover {
+  background-color: var(--cmp-green-soft);
+  border-color: var(--cmp-green);
+  transform: translateY(-1px);
+}
+
+.companion-workspace .cmp-msg-enter {
+  animation: cmpFadeUp 0.22s ease-out both;
+}
+
+@keyframes cmpFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.companion-workspace .cmp-pulse-mic {
+  animation: cmpMicPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes cmpMicPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(88, 117, 56, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(88, 117, 56, 0);
+  }
+}
