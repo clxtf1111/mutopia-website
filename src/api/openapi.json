@@ -6593,6 +6593,11 @@
             "title": "Amount"
           },
           "status": { "title": "Status", "type": "string" },
+          "display_items": {
+            "items": { "additionalProperties": { "type": "string" }, "type": "object" },
+            "title": "Display Items",
+            "type": "array"
+          },
           "final_amount": {
             "anyOf": [
               { "type": "number" },

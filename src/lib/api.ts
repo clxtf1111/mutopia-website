@@ -1978,6 +1978,7 @@ export interface GroomerCheckUpCheckoutOut {
   amount: number | string;
   status: "payment_required" | "no_change" | string;
   final_amount?: number | string | null;
+  display_items?: BookingAdjustmentOut["display_items"];
   payment_url?: string | null;
   session_id?: string | null;
   payment_id?: number | null;

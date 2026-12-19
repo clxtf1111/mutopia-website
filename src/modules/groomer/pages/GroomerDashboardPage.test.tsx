@@ -681,6 +681,10 @@ describe("GroomerDashboardPage complete service", () => {
       amount: "20.00",
       status: "client_confirmation_required",
       final_amount: "115.00",
+      display_items: [
+        { label: "Package adjustment", amount: "8.00" },
+        { label: "Special add-on", amount: "12.00" },
+      ],
     });
 
     render(
@@ -709,6 +713,10 @@ describe("GroomerDashboardPage complete service", () => {
     });
 
     expect(await screen.findByText("$115.00")).toBeInTheDocument();
+    expect(getGroomerCurrentBooking).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Package adjustment")).toBeInTheDocument();
+    expect(screen.getByText("$8.00")).toBeInTheDocument();
+    expect(screen.getByText("$20.00")).toBeInTheDocument();
     expect(screen.getByText("Verify package and add-on")).toBeInTheDocument();
     expect(screen.getAllByText("Special add-on")).toHaveLength(1);
     expect(screen.getAllByText("Subtotal")).toHaveLength(2);
@@ -779,6 +787,7 @@ describe("GroomerDashboardPage complete service", () => {
       amount: "-8.00",
       status: "client_confirmation_required",
       final_amount: "95.00",
+      display_items: [{ label: "Selected add-on", amount: "-8.00" }],
     });
 
     render(
@@ -802,6 +811,7 @@ describe("GroomerDashboardPage complete service", () => {
       name: /Total estimation for the service\s*\$95\.00/,
     })).toBeInTheDocument();
     expect(screen.getByText("Check-in adjustment")).toBeInTheDocument();
+    expect(screen.getAllByText("Selected add-on")).toHaveLength(2);
     expect(screen.getAllByText("-$8.00")).toHaveLength(2);
   });
 });

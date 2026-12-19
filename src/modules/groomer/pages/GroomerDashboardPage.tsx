@@ -1113,7 +1113,6 @@ function GroomerCheckUpModal({
     weightValue: string;
     weightUnit: string;
     selectedAddOnIds: number[];
-    addOns: AddOnOut[];
     personalization: Record<string, string>;
     description: string;
     result: Awaited<ReturnType<typeof submitGroomerCheckUpCheckout>>;
@@ -1405,7 +1404,6 @@ function GroomerCheckUpModal({
         weightValue,
         weightUnit,
         selectedAddOnIds,
-        addOns,
         personalization: normalizedPersonalization,
         description,
         result,
@@ -2555,6 +2553,11 @@ export default function GroomerDashboardPage() {
         onClose={() => setIsCheckUpOpen(false)}
         onSubmitted={(payload) => {
           applyCheckUpCheckoutPreview(payload);
+          if (payload.result.status === "client_confirmation_required" && !payload.result.display_items) {
+            fetchDashboard().catch((error) => {
+              console.error("Failed to refresh check-up adjustment:", error);
+            });
+          }
         }}
       />
       <CancelAppointmentModal
