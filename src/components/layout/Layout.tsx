@@ -11,6 +11,8 @@ import AutoLoginGate from "@/components/auth/AutoLoginGate";
 export default function Layout() {
   const location = useLocation();
   const isPetHome = location.pathname === "/";
+  const isCompanionPreview = location.pathname === "/preview/pet-companion";
+  const usesOwnChrome = isPetHome || isCompanionPreview;
 
   useEffect(() => {
     if (!location.hash) {
@@ -22,13 +24,13 @@ export default function Layout() {
     <div className="min-h-screen flex flex-col">
       <HealthReportDeepLinkHandler />
       <AutoLoginGate />
-      {/* The mirrored mutopia.pet homepage ships its own nav + footer. */}
-      {isPetHome ? null : location.pathname === "/grooming" ? <Header /> : <HeaderApp />}
+      {/* The mirrored mutopia.pet homepage and full-height companion preview ship their own chrome. */}
+      {usesOwnChrome ? null : location.pathname === "/grooming" ? <Header /> : <HeaderApp />}
       <main className="flex-1">
         <Outlet />
       </main>
-      {isPetHome ? null : <Footer />}
-      <ScrollToTop />
+      {usesOwnChrome ? null : <Footer />}
+      {isCompanionPreview ? null : <ScrollToTop />}
       <Toaster />
     </div>
   );
