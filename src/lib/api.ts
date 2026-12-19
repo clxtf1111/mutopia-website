@@ -670,6 +670,7 @@ export interface BookingDetailOut {
   deposit_amount: number | string;
   final_amount: number | string;
   refunded_amount?: number | string;
+  cancellation_refund_status?: "pending" | "failed" | null;
   refund_breakdown?: Record<string, number | string>[];
   payments?: BookingPaymentOut[];
   adjustments?: BookingAdjustmentOut[];

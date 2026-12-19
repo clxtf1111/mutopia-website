@@ -562,6 +562,17 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
   }, [proposedTimeOptions]);
 
   const detailCardConfig = useMemo<DetailCardConfig>(() => {
+    if (detail?.cancellation_refund_status) {
+      return {
+        subtitleIncludesScheduled: true,
+        progressColor: "#EAB308",
+        progressWidth: 98.5,
+        badgeLabel: detail.cancellation_refund_status === "pending" ? "Service canceled · Refund processing" : "Service canceled · Refund failed",
+        badgeTone: "outlined",
+        showNextStep: false,
+        actionKind: "none",
+      };
+    }
     switch (normalizedStatus) {
       case "pending":
       case "pending_assignment":
@@ -735,7 +746,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           actionKind: "none",
         };
     }
-  }, [detail?.has_health_report, detail?.hero_stage, detail?.notes, detail?.refunded_amount, detail?.review, detail?.scheduled_time, detail?.status, estimatedCompletionDisplay, isRefundProcessing, normalizedStatus, paymentDueDisplay, pendingAdjustment, scheduledDisplay]);
+  }, [detail?.cancellation_refund_status, detail?.has_health_report, detail?.hero_stage, detail?.notes, detail?.refunded_amount, detail?.review, detail?.scheduled_time, detail?.status, estimatedCompletionDisplay, isRefundProcessing, normalizedStatus, paymentDueDisplay, pendingAdjustment, scheduledDisplay]);
 
   const reviewedDisplay = formatApiLocalDateTime(detail?.review?.created_at);
   const recommendationLabel = formatRecommendationMonth(detail?.scheduled_time);

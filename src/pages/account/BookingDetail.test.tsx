@@ -275,6 +275,16 @@ describe("BookingDetail", () => {
     expect(badge.parentElement?.parentElement?.querySelector('[style*="width: 100%"]')).toBeInTheDocument();
   });
 
+  it.each([
+    ["canceled", "pending", "Service canceled · Refund processing"],
+    ["refunded", "failed", "Service canceled · Refund failed"],
+  ] as const)("shows %s with a %s cancellation refund", async (status, refundStatus, label) => {
+    renderBookingDetail(makeCompletedBooking({ status, cancellation_refund_status: refundStatus }));
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText("Service canceled and refunded")).not.toBeInTheDocument();
+  });
+
   it("fills the history hero progress for a terminated and refunded booking", async () => {
     renderBookingDetail(makeCompletedBooking({ status: "terminated_and_refunded" }));
 
