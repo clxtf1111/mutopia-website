@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { LoginModal } from "@/components/auth/LoginModal";
 
 /**
@@ -11,8 +11,17 @@ import { LoginModal } from "@/components/auth/LoginModal";
 export default function AutoLoginGate() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const from: unknown = state?.from;
+  const groomerBooking = typeof from === "string" && /^\/groomer\/bookings\/\d+\/health-details$/.test(from)
+    ? from
+    : null;
 
   useEffect(() => {
+    if (groomerBooking) {
+      setOpen(true);
+      return;
+    }
     const url = new URL(window.location.href);
     if (url.searchParams.get("login") !== "1") return;
 
@@ -24,7 +33,7 @@ export default function AutoLoginGate() {
       url.pathname + (query ? "?" + query : "") + url.hash
     );
     setOpen(true);
-  }, []);
+  }, [groomerBooking]);
 
   return (
     <LoginModal
@@ -32,7 +41,7 @@ export default function AutoLoginGate() {
       onOpenChange={setOpen}
       onSuccess={() => {
         setOpen(false);
-        navigate("/account/dashboard");
+        navigate(groomerBooking ?? "/account/dashboard", { replace: Boolean(groomerBooking) });
       }}
     >
       <div />

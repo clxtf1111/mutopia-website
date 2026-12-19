@@ -751,6 +751,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
   const reviewedDisplay = formatApiLocalDateTime(detail?.review?.created_at);
   const recommendationLabel = formatRecommendationMonth(detail?.scheduled_time);
   const reviewCommentDisplay = detail?.review?.comment?.trim() || "No written review provided.";
+  const groomerReply = detail?.review?.groomer_reply?.trim();
   const isHistoryBooking = [
     "completed",
     "terminated",
@@ -1676,7 +1677,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             </div>
           </div>
 
-          {detail?.review && detail?.can_review !== false ? (
+          {detail?.review ? (
             <div className="rounded-xl bg-white p-6 shadow-[0px_8px_6px_0px_rgba(0,0,0,0.1)]">
               <div className="flex flex-col gap-2">
                 <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
@@ -1690,16 +1691,24 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     <p className="font-normal text-[#4A3C2A]">{reviewCommentDisplay}</p>
                   </div>
                 </div>
-                <OrangeButton
-                  type="button"
-                  variant="secondary"
-                  size="compact"
-                  textSize={12}
-                  className="h-7! w-[103px] px-[30px]!"
-                  onClick={handleOpenReview}
-                >
-                  Modify
-                </OrangeButton>
+                {groomerReply ? (
+                  <div className="rounded-lg bg-[#FAF9F7] p-3 font-comfortaa text-[12px] leading-4 text-[#4A3C2A]">
+                    <p className="font-bold">Groomer reply</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words">{groomerReply}</p>
+                  </div>
+                ) : null}
+                {detail.can_review !== false ? (
+                  <OrangeButton
+                    type="button"
+                    variant="secondary"
+                    size="compact"
+                    textSize={12}
+                    className="h-7! w-[103px] px-[30px]!"
+                    onClick={handleOpenReview}
+                  >
+                    Modify
+                  </OrangeButton>
+                ) : null}
               </div>
             </div>
           ) : null}

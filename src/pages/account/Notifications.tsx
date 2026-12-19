@@ -52,6 +52,14 @@ const notificationsCache: Record<NotificationsScope, NotificationsCacheEntry> = 
   groomer: { lastFetchedAt: 0, items: [], total: 0, nextPage: 1, hasMore: true },
 };
 
+function markCachedMessageRead(scope: NotificationsScope, id: number) {
+  const cache = notificationsCache[scope];
+  const target = cache.items.find((item) => item.id === id);
+  if (!target || target.is_read) return;
+  cache.items = cache.items.map((item) => item.id === id ? { ...item, is_read: true } : item);
+  return cache.items;
+}
+
 const notificationsInFlight: Partial<Record<NotificationsScope, Promise<MessagePageOut> | null>> = {
   user: null,
   all: null,
@@ -175,8 +183,6 @@ export default function Notifications({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const isLoadingMoreRef = useRef(false);
-  const messagesRef = useRef<MessageOut[]>([]);
-  const totalCountRef = useRef(0);
   const nextPageRef = useRef(1);
   const hasMoreRef = useRef(true);
   const hasFetchedInitialPageRef = useRef(false);
@@ -202,25 +208,14 @@ export default function Notifications({
   };
 
   useEffect(() => {
-    messagesRef.current = messages;
-    totalCountRef.current = totalCount;
     nextPageRef.current = nextPage;
     hasMoreRef.current = hasMore;
-  }, [messages, totalCount, nextPage, hasMore]);
+  }, [nextPage, hasMore]);
 
   useEffect(() => onNotificationRead(({ id, scope: eventScope }) => {
     if (eventScope !== scope) return;
-
-    setMessages((currentMessages) => {
-      const target = currentMessages.find((item) => item.id === id);
-      if (!target || target.is_read) return currentMessages;
-
-      const nextItems = currentMessages.map((item) => (
-        item.id === id ? { ...item, is_read: true } : item
-      ));
-      syncCache(nextItems, totalCountRef.current, nextPageRef.current, hasMoreRef.current);
-      return nextItems;
-    });
+    const items = markCachedMessageRead(scope, id);
+    if (items) setMessages(items);
   }), [scope]);
 
   useEffect(() => {
@@ -300,7 +295,7 @@ export default function Notifications({
         scope: scopeParam,
       });
       const nextItems = response.items;
-      const mergedItems = [...messagesRef.current, ...nextItems];
+      const mergedItems = [...notificationsCache[scope].items, ...nextItems];
       const upcomingPage = response.page + 1;
       const more = response.page * response.page_size < response.total;
       setMessages(mergedItems);
@@ -375,14 +370,13 @@ export default function Notifications({
   });
 
   const handleMarkAllAsRead = () => {
-    markAllMessagesRead({ channel, scope: scopeParam }).then(() => {
+    markAllMessagesRead({ channel, scope: scopeParam }).then(({ ok }) => {
+      if (!ok) return;
+      const current = notificationsCache[scope];
+      current.items = current.items.map((item) => ({ ...item, is_read: true }));
       const unreadCount = getUnreadCount(scope);
       if (unreadCount > 0) adjustUnreadCount(scope, -unreadCount);
-      setMessages((prev) => {
-        const nextItems = prev.map((item) => ({ ...item, is_read: true }));
-        syncCache(nextItems, totalCountRef.current, nextPageRef.current, hasMoreRef.current);
-        return nextItems;
-      });
+      setMessages(current.items);
     }).catch((error) => {
       console.error("Failed to mark all as read:", error);
     });
@@ -390,14 +384,13 @@ export default function Notifications({
 
   function handleMarkRead(id: number) {
     setSwipedId(null);
-    if (messagesRef.current.find((item) => item.id === id)?.is_read) return;
-    markMessageRead(id).then(() => {
-      const target = messagesRef.current.find((item) => item.id === id);
-      if (target && !target.is_read) adjustUnreadCount(scope, -1);
-      notificationsCache[scope].items = notificationsCache[scope].items.map((item) => (
-        item.id === id ? { ...item, is_read: true } : item
-      ));
-      setMessages(notificationsCache[scope].items);
+    if (notificationsCache[scope].items.find((item) => item.id === id)?.is_read) return;
+    markMessageRead(id).then(({ ok }) => {
+      if (!ok) return;
+      const items = markCachedMessageRead(scope, id);
+      if (!items) return;
+      adjustUnreadCount(scope, -1);
+      setMessages(items);
     }).catch((error) => {
       console.error("Failed to mark message read:", error);
     });
@@ -408,17 +401,19 @@ export default function Notifications({
     setSwipedId(null);
     setDeletingId(id);
     try {
-      const target = messagesRef.current.find((item) => item.id === id);
       const result = await deleteMessage(id);
       if (result.ok) {
-        if (target && !target.is_read) adjustUnreadCount(scope, -1);
-        const nextItems = messagesRef.current.filter((item) => item.id !== id);
-        const nextTotal = Math.max(0, totalCountRef.current - 1);
+        const current = notificationsCache[scope];
+        const target = current.items.find((item) => item.id === id);
+        if (!target) return;
+        const nextItems = current.items.filter((item) => item.id !== id);
+        const nextTotal = Math.max(0, current.total - 1);
         const more = nextItems.length < nextTotal;
+        syncCache(nextItems, nextTotal, current.nextPage, more);
+        if (!target.is_read) adjustUnreadCount(scope, -1);
         setMessages(nextItems);
         setTotalCount(nextTotal);
         setHasMore(more);
-        syncCache(nextItems, nextTotal, nextPageRef.current, more);
       } else {
         console.error("Failed to delete message: ok=false");
       }

@@ -701,7 +701,7 @@ describe("BookingDetail", () => {
     expect(await screen.findByText("Tip your groomer?")).toBeInTheDocument();
     expect(screen.getByText("History booking - Hugui")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Receipt" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receipt" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "12% - 12.60$" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm & release Groomer" }));
@@ -873,6 +873,7 @@ describe("BookingDetail", () => {
     expect(screen.getByText("Review")).toBeInTheDocument();
     expect(screen.getByText(expectedLocalLabel("2026-05-30T08:21:00Z"))).toBeInTheDocument();
     expect(screen.getByText("Laura is super professional and very detailed oriented groomer. Thanks Laura!")).toBeInTheDocument();
+    expect(screen.queryByText("Groomer reply")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Modify" }));
 
@@ -880,6 +881,24 @@ describe("BookingDetail", () => {
     expect(screen.getByPlaceholderText("Share more details")).toHaveValue(
       "Laura is super professional and very detailed oriented groomer. Thanks Laura!",
     );
+  });
+
+  it("shows the groomer's reply after the review editing window closes", async () => {
+    renderBookingDetail(makeCompletedBooking({
+      can_review: false,
+      review: {
+        id: 11,
+        rating: 5,
+        comment: "Thanks Laura!",
+        groomer_reply: "It was lovely grooming Hugui!",
+        created_at: "2026-05-30T08:21:00Z",
+      },
+    }));
+
+    expect(await screen.findByText("Thanks Laura!")).toBeInTheDocument();
+    expect(screen.getByText("Groomer reply")).toBeInTheDocument();
+    expect(screen.getByText("It was lovely grooming Hugui!")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Modify" })).not.toBeInTheDocument();
   });
 
   it("updates an existing review from the modify dialog", async () => {

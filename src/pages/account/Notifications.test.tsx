@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Notifications from "./Notifications";
-import { getMessages, markMessageRead, type MessageOut, type MessageScope } from "@/lib/api";
+import { deleteMessage, getMessages, markMessageRead, type MessageOut, type MessageScope } from "@/lib/api";
+import { getUnreadCount, useMessageUnreadStore } from "@/components/layout/messageUnreadStore";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -27,6 +28,7 @@ describe("Notifications", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    useMessageUnreadStore.getState().reset();
     now += 20_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     vi.mocked(getMessages).mockResolvedValue({
@@ -96,6 +98,40 @@ describe("Notifications", () => {
     expect(await screen.findByText("Booking detail")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Back" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).not.toBeInTheDocument());
+  });
+
+  it.each(["Mark as read", "Dismiss"])("decrements once when marking read overlaps with %s", async (nextAction) => {
+    const message: MessageOut = {
+      id: 104,
+      channel: "in_app",
+      type: "updates",
+      title: "Booking update",
+      content: "Open your booking",
+      link_text: "View booking",
+      link_uri: "/account/bookings/123",
+      sent_at: "2026-10-25T00:00:00Z",
+      is_read: false,
+    };
+    vi.mocked(getMessages).mockResolvedValue({
+      items: [message, { ...message, id: 105, title: "Another booking update" }],
+      total: 2,
+      page: 1,
+      page_size: 20,
+    });
+    useMessageUnreadStore.getState().applySummary("user", 2);
+    vi.mocked(markMessageRead).mockResolvedValue({ ok: true });
+    vi.mocked(deleteMessage).mockResolvedValue({ ok: true });
+
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    const markRead = (await screen.findAllByRole("button", { name: "Mark as read" }))[0];
+    const nextButton = screen.getAllByRole("button", { name: nextAction })[0];
+    await act(async () => {
+      fireEvent.click(markRead);
+      fireEvent.click(nextButton);
+    });
+
+    expect(getUnreadCount("user")).toBe(1);
+    expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(1);
   });
 
   it("does not mark the copy link as read", async () => {
