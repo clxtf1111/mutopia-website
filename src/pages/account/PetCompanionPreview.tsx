@@ -847,13 +847,13 @@ export default function PetCompanionPreview() {
 
   return (
     <div className="pet-companion-preview h-[100dvh] flex flex-col overflow-hidden">
-      {/* MINIMAL STICKY HEADER */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F4]/95 backdrop-blur-md border-b border-[#DECFC7]/75 px-4 sm:px-6 h-[60px] flex items-center justify-between gap-3 shrink-0">
-        {/* Left: Brand & Back to Home */}
+      {/* MINIMAL STICKY HEADER (Ultra-clean 3-item layout on mobile: logo icon | pet pill | Record button) */}
+      <header className="sticky top-0 z-30 bg-[#FAF7F4]/95 backdrop-blur-md border-b border-[#DECFC7]/75 px-3.5 sm:px-6 h-14 sm:h-[60px] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+        {/* Left: Compact logo icon on mobile; full brand + preview badge on sm+/md+ */}
         <div className="flex items-center gap-2.5 min-w-0">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
+          <Link to="/" aria-label="Mutopia pet home" className="flex items-center gap-2 shrink-0 p-1 -ml-1 rounded-full">
             <img src="/images/logo-2.png" alt="Mutopia" className="w-7 h-7 object-contain" />
-            <span className="pcp-brand-font font-bold text-base sm:text-lg tracking-tight text-[#8B6357]">
+            <span className="hidden sm:inline pcp-brand-font font-bold text-lg tracking-tight text-[#8B6357]">
               Mutopia pet
             </span>
           </Link>
@@ -870,7 +870,7 @@ export default function PetCompanionPreview() {
               e.stopPropagation();
               setPetMenuOpen((prev) => !prev);
             }}
-            className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border border-[#DECFC7] hover:border-[#94B46E] shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-full bg-white border border-[#DECFC7] hover:border-[#94B46E] shadow-xs transition-all cursor-pointer"
           >
             {activePet.avatar ? (
               <img
@@ -954,23 +954,24 @@ export default function PetCompanionPreview() {
           )}
         </div>
 
-        {/* Right: Reset (when active) + Collapsible Record Drawer Button */}
+        {/* Right: Single Record button on mobile; Reset + Record on sm+ */}
         <div className="flex items-center gap-2 shrink-0">
           {started && (
             <button
               type="button"
               onClick={() => resetSession()}
               title="Start fresh preview"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-xs font-medium text-[#8B6357] hover:text-[#352D2A] transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-xs font-medium text-[#8B6357] hover:text-[#352D2A] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Reset</span>
+              <span>Reset</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setDrawerOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#587538] text-xs font-semibold text-[#352D2A] transition-all cursor-pointer"
+            aria-label="Open pet record and history"
+            className="inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2.5 sm:px-3 rounded-full bg-white border border-[#DECFC7] hover:border-[#587538] text-xs font-semibold text-[#352D2A] transition-all cursor-pointer"
           >
             <ClipboardList className="w-4 h-4 text-[#587538]" aria-hidden="true" />
             <span className="hidden sm:inline">Record</span>
@@ -1079,6 +1080,17 @@ export default function PetCompanionPreview() {
                     </div>
                   </div>
                 </div>
+
+                <p className="mt-8 text-center text-[11px] text-[#9D8B83]">
+                  Sample preview ·{" "}
+                  <Link to="/preview/care-history" className="underline hover:text-[#587538]">
+                    Care History
+                  </Link>{" "}
+                  ·{" "}
+                  <Link to="/" className="underline hover:text-[#587538]">
+                    Back to home
+                  </Link>
+                </p>
               </div>
             ) : (
               /* ACTIVE CONVERSATION THREAD */
@@ -1360,6 +1372,17 @@ export default function PetCompanionPreview() {
                 )}
 
                 {composerElement}
+
+                <p className="text-center text-[11px] text-[#9D8B83] pt-0.5">
+                  Sample preview ·{" "}
+                  <button
+                    type="button"
+                    onClick={() => resetSession()}
+                    className="underline hover:text-[#587538] cursor-pointer"
+                  >
+                    Reset chat
+                  </button>
+                </p>
               </div>
             </div>
           )}
@@ -1379,14 +1402,26 @@ export default function PetCompanionPreview() {
                   <h2 className="pcp-brand-font text-sm font-bold text-[#352D2A]">{petName}’s Record</h2>
                   <p className="text-xs text-[#8B6357] mt-0.5">Extracted from chat · History folded below</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="w-8 h-8 rounded-full hover:bg-[#FAF7F4] text-[#8B6357] flex items-center justify-center cursor-pointer"
-                  aria-label="Close record drawer"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
+                <div className="flex items-center gap-1">
+                  {started && (
+                    <button
+                      type="button"
+                      onClick={() => resetSession()}
+                      className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF7F4] border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    className="w-8 h-8 rounded-full hover:bg-[#FAF7F4] text-[#8B6357] flex items-center justify-center cursor-pointer"
+                    aria-label="Close record drawer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
