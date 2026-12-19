@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, MembershipCard, Checkbox, BrownOutlineButton, AccordionChevron, AccordionPanel, type FeatureItem } from "@/components/common";
 import { useBookingStore } from "./bookingStore";
+import { useAccountStore } from "@/components/account/accountStore";
 import { useAuthStore } from "@/components/auth/authStore";
 import { cn } from "@/components/ui/utils";
 import {
@@ -19,6 +20,8 @@ import { EstimationPriceSummary } from "@/components/booking/EstimationPriceSumm
 import {
   formatCouponCategory,
   getCouponDisplayName,
+  getNextMembershipCoupon,
+  isUsableBookingCoupon,
   getGeneralCouponCategory,
   groupCoupons,
   selectAppliedBookingCoupons,
@@ -144,10 +147,12 @@ export function Step6() {
   
   // Check if user is logged in
   const user = useAuthStore((state) => state.user);
+  const membershipInfo = useAccountStore((state) => state.membershipInfo);
+  const isMember = membershipInfo?.is_member ?? (userInfo?.is_member === true);
   const isLoggedIn = userInfo !== null || user !== null;
   const hasMembershipBenefit =
     useMembership ||
-    userInfo?.is_member === true ||
+    isMember ||
     editingHasExistingMembershipBenefit;
   
   // Load coupons when user is logged in
@@ -158,7 +163,7 @@ export function Step6() {
         console.error("Failed to load coupons:", error);
       });
     }
-  }, [isLoggedIn, loadCoupons]);
+  }, [isLoggedIn, loadCoupons, userInfo?.id]);
 
   useEffect(() => {
     loadServices();
@@ -259,7 +264,7 @@ export function Step6() {
     // Fallback to default features if no plan loaded
     return [
       { text: "30$ instant cash coupons", isHighlight: true },
-      { text: "Service discount on the booking where you join" },
+      { text: "10% off additional services" },
       { text: "Priority booking within 3 days" },
       { text: "Free teeth brushing" },
       { text: "Free anal gland expression" },
@@ -267,11 +272,10 @@ export function Step6() {
     ];
   }, [membershipPlan]);
 
-  const newMembershipPurchase = isNewMembershipPurchase(useMembership, Boolean(userInfo?.is_member || editingHasExistingMembershipBenefit));
+  const newMembershipPurchase = isNewMembershipPurchase(useMembership, isMember || editingHasExistingMembershipBenefit);
 
-  const discountRate = newMembershipPurchase && membershipPlan && useMembershipDiscount
-    ? Number(membershipPlan.discount_rate)
-    : 1;
+  const planRate = isMember ? membershipInfo?.discount_rate : newMembershipPurchase ? membershipPlan?.discount_rate : null;
+  const discountRate = useMembershipDiscount ? Number(planRate ?? 1) : 1;
 
   // Calculate prices with discount
   const addOnsPrice = selectedAddOnsDetails.reduce((total, addOn) => total + addOn.price, 0);
@@ -354,7 +358,7 @@ export function Step6() {
     const eligibleCoupons = allCoupons.filter((coupon) => {
       if (seenIds.has(coupon.id)) return false;
       seenIds.add(coupon.id);
-      return coupon.id < 0 ? coupon.status === "pending" : coupon.status === "active";
+      return coupon.id < 0 ? coupon.status === "pending" : isUsableBookingCoupon(coupon);
     });
     const { general: generalCoupons, special: specialCoupons } = groupCoupons(eligibleCoupons);
     
@@ -499,27 +503,6 @@ export function Step6() {
   }, [allCoupons, useMembership]);
 
 
-  // Get default selected general coupon (closest to expiration)
-  const getDefaultGeneralCoupon = (category: string): number | null => {
-    const categoryCoupons = couponGroups.general.filter((c) => {
-      if (category === "cash") {
-        return (
-          c.category === "cash" || 
-          c.type === "cash" || 
-          c.type === "membership" ||
-          c.type === "membership_gift" || // membership_gift should be in cash category
-          c.type === "invitee_gift" ||
-          c.category === "invitee_gift"
-        );
-      }
-      if (category === "invite") {
-        return c.category === "invite" || c.type === "invite";
-      }
-      return false;
-    });
-    return categoryCoupons.length > 0 ? categoryCoupons[0].id : null;
-  };
-
   // Track the last coupon data hash to detect when coupons actually change (not just state updates)
   const lastCouponsHashRef = useRef<string>("");
 
@@ -538,6 +521,7 @@ export function Step6() {
     
     // Create a hash of current coupon data to detect actual data changes
     const couponsHash = JSON.stringify({
+      isMember,
       generalCount: couponGroups.general.length,
       specialCount: couponGroups.special.length,
       couponIds: Array.isArray(coupons) ? coupons.map(c => c.id).sort() : [],
@@ -566,8 +550,10 @@ export function Step6() {
     let hasChanges = false;
     
     // Auto-select general coupons (closest to expiration)
-    const cashDefault = getDefaultGeneralCoupon("cash");
-    const inviteDefault = getDefaultGeneralCoupon("invite");
+    const membershipCoupon = isMember ? getNextMembershipCoupon(coupons) : undefined;
+    const cashDefault = membershipCoupon?.id ??
+      couponGroups.generalGroups.find(({ category }) => category === "cash")?.coupons[0]?.id;
+    const inviteDefault = couponGroups.generalGroups.find(({ category }) => category === "invite")?.coupons[0]?.id;
     
     if (useCashCoupon && cashDefault && !newSelectedIds.includes(cashDefault)) {
       newSelectedIds.push(cashDefault);
@@ -612,7 +598,7 @@ export function Step6() {
       setSelectedCouponIds(newSelectedIds);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingBookingId, isLoadingCoupons, Array.isArray(coupons) ? coupons.length : 0, couponGroups.general.length, couponGroups.special.length, useCashCoupon]); // Re-run when coupons are loaded or change
+  }, [editingBookingId, isLoadingCoupons, Array.isArray(coupons) ? coupons.length : 0, couponGroups.general.length, couponGroups.special.length, useCashCoupon, isMember]); // Re-run when coupons are loaded or change
 
   useEffect(() => {
     if (useCashCoupon) return;
@@ -648,7 +634,7 @@ export function Step6() {
     .filter((coupon): coupon is NonNullable<typeof coupon> => Boolean(coupon))
     .filter((coupon) => coupon.id < 0
       ? newMembershipPurchase
-      : coupon.status === "active" && ["gift", "birthday", "custom", "membership_gift"].some((type) => coupon.category === type || coupon.type === type));
+      : isUsableBookingCoupon(coupon) && ["gift", "birthday", "custom", "membership_gift"].some((type) => coupon.category === type || coupon.type === type));
   const appliedCoupons = selectAppliedBookingCoupons(eligibleCoupons);
   const couponDiscount = appliedCoupons.reduce((total, coupon) => total + Number(coupon.amount), 0);
   const displayPrice = calculateBookingDisplayPrice({

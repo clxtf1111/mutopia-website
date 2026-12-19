@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useAuthStore } from "@/components/auth/authStore";
 import {
   getAddresses,
   getMembershipPlans,
@@ -129,13 +130,18 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
    * API: GET /api/promotions/membership/info
    */
   fetchMembershipInfo: async () => {
+    const userId = useAuthStore.getState().userInfo?.id;
     set({ isLoadingMembershipInfo: true });
     try {
       const info = await getMembershipInfo();
-      set({ membershipInfo: info, isLoadingMembershipInfo: false });
+      if (useAuthStore.getState().userInfo?.id === userId) {
+        set({ membershipInfo: info, isLoadingMembershipInfo: false });
+      }
     } catch (error) {
       console.error("Failed to load membership info:", error);
-      set({ membershipInfo: null, isLoadingMembershipInfo: false });
+      if (useAuthStore.getState().userInfo?.id === userId) {
+        set({ membershipInfo: null, isLoadingMembershipInfo: false });
+      }
     }
   },
   
@@ -382,3 +388,9 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
     // TODO: 集成 toast 组件显示提示
   },
 }));
+
+useAuthStore.subscribe((state, previous) => {
+  if (state.userInfo?.id !== previous.userInfo?.id) {
+    useAccountStore.setState({ membershipInfo: null, isLoadingMembershipInfo: false });
+  }
+});

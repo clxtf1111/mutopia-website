@@ -5977,6 +5977,10 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Plan Name"
           },
+          "discount_rate": {
+            "anyOf": [{ "type": "number" }, { "type": "string" }, { "type": "null" }],
+            "title": "Discount Rate"
+          },
           "gift_coupons_remaining": {
             "default": 0,
             "title": "Gift Coupons Remaining",

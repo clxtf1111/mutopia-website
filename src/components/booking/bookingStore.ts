@@ -25,6 +25,7 @@ import {
 import { normalizeCanadianPostalCode } from "@/lib/postalCode";
 import { isNewMembershipPurchase } from "@/lib/pricing";
 import { useAuthStore } from "@/components/auth/authStore";
+import { useAccountStore } from "@/components/account/accountStore";
 
 let servicesRequestId = 0;
 
@@ -333,8 +334,8 @@ const initialState = {
   selectedCouponIds: [] as number[],
   useMembership: false,
   membershipPlanId: null as number | null,
-  useMembershipDiscount: false,
-  useCashCoupon: false,
+  useMembershipDiscount: true,
+  useCashCoupon: true,
   cashCouponCount: 0,
   couponType: null as "cash" | "invite" | null,
   selectedTimeSlots: [] as TimeSlotIn[],
@@ -605,7 +606,8 @@ export const useBookingStore = create<BookingState>((set) => ({
     );
     
     // Check if any special gift coupons are selected (category: "gift" or type: "gift")
-    const useGiftCoupon = (isNewMembershipPurchase(state.useMembership, Boolean(state.userInfo?.is_member || state.editingHasExistingMembershipBenefit)) && state.selectedCouponIds.some((id) => id < 0)) || selectedRealCoupons.some(
+    const isMember = useAccountStore.getState().membershipInfo?.is_member ?? (state.userInfo?.is_member === true);
+    const useGiftCoupon = (isNewMembershipPurchase(state.useMembership, isMember || state.editingHasExistingMembershipBenefit) && state.selectedCouponIds.some((id) => id < 0)) || selectedRealCoupons.some(
       (c) => c.category === "gift" || c.type === "gift" || c.type === "membership_gift"
     );
     
@@ -860,6 +862,8 @@ export const useBookingStore = create<BookingState>((set) => ({
   },
 
   loadCoupons: async () => {
+    const userId = useAuthStore.getState().userInfo?.id;
+    if (!userId) return;
     const state = useBookingStore.getState();
     // 如果已经在加载中，则不再请求
     if (state.isLoadingCoupons) {
@@ -889,10 +893,14 @@ export const useBookingStore = create<BookingState>((set) => ({
       });
       const coupons = Array.from(mergedMap.values());
       console.log("Loaded coupons by category:", coupons);
-      set({ coupons, isLoadingCoupons: false });
+      if (useAuthStore.getState().userInfo?.id === userId) {
+        set({ coupons, isLoadingCoupons: false });
+      }
     } catch (error) {
       console.error("Failed to load coupons:", error);
-      set({ coupons: [], isLoadingCoupons: false });
+      if (useAuthStore.getState().userInfo?.id === userId) {
+        set({ coupons: [], isLoadingCoupons: false });
+      }
     }
   },
 
@@ -980,11 +988,17 @@ export const useBookingStore = create<BookingState>((set) => ({
     
     const hasMembershipData: boolean = state.useMembership ||
       state.membershipPlanId !== null ||
-      state.useMembershipDiscount ||
-      state.useCashCoupon ||
+      state.useMembershipDiscount !== initialState.useMembershipDiscount ||
+      state.useCashCoupon !== initialState.useCashCoupon ||
       state.couponType !== null ||
       state.selectedCouponIds.length > 0;
     
     return hasAddressData || hasPetData || hasServiceData || hasMembershipData;
   },
 }));
+
+useAuthStore.subscribe((state, previous) => {
+  if (previous.userInfo && state.userInfo?.id !== previous.userInfo.id) {
+    useBookingStore.setState({ userInfo: null, coupons: [], selectedCouponIds: [], isLoadingCoupons: false });
+  }
+});

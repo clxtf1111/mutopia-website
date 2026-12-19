@@ -5,6 +5,7 @@ import { useBookingStore } from "./bookingStore";
 import { cn } from "@/components/ui/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calculateBookingDisplayPrice, getServicePrice } from "@/lib/pricing";
+import { getNextMembershipCoupon } from "@/lib/couponUtils";
 import { useAccountStore } from "@/components/account/accountStore";
 import { useAuthStore } from "@/components/auth/authStore";
 import { getMembershipStepTitle } from "./stepTitles";
@@ -20,7 +21,9 @@ export function Step4() {
     loadMembershipPlans,
     useMembershipDiscount,
     useCashCoupon,
-    cashCouponCount,
+    coupons,
+    loadCoupons,
+    isLoadingCoupons,
     setUseMembership,
     setMembershipPlanId,
     setUseMembershipDiscount,
@@ -36,7 +39,7 @@ export function Step4() {
     selectedServiceAreaId,
     loadServices,
   } = useBookingStore();
-  const { membershipInfo, fetchMembershipInfo, isLoadingMembershipInfo } = useAccountStore();
+  const membershipInfo = useAccountStore((state) => state.membershipInfo);
   const authUserInfo = useAuthStore((state) => state.userInfo);
 
   useEffect(() => {
@@ -44,7 +47,7 @@ export function Step4() {
   }, [loadServices, selectedServiceAreaId]);
 
   // Check if user is a member
-  const isMember = authUserInfo?.is_member === true;
+  const isMember = membershipInfo?.is_member ?? (authUserInfo?.is_member === true);
   // Load membership plans on mount
   const hasLoadedMembershipPlans = useRef(false);
   useEffect(() => {
@@ -54,28 +57,12 @@ export function Step4() {
     }
   }, [loadMembershipPlans]);
 
-  const hasLoadedMembershipInfo = useRef(false);
   useEffect(() => {
-    if (!isMember || hasLoadedMembershipInfo.current || isLoadingMembershipInfo) return;
-    if (!membershipInfo) {
-      fetchMembershipInfo();
-      hasLoadedMembershipInfo.current = true;
-    }
-  }, [fetchMembershipInfo, isMember, isLoadingMembershipInfo, membershipInfo]);
+    if (isMember) void loadCoupons();
+  }, [isMember, loadCoupons]);
 
-  // Track whether user has interacted with discount checkboxes to avoid overriding later
-  const hasInitializedDiscounts = useRef(false);
   const hasDeclinedMembership = !useMembershipDiscount && !useCashCoupon;
   const hasMembershipBenefit = isMember || !hasDeclinedMembership;
-  const previewMembershipCoupon = !isMember && useCashCoupon;
-
-  // Set default checked state for membership discounts
-  useEffect(() => {
-    if (hasInitializedDiscounts.current) return;
-    setUseMembershipDiscount(true);
-    setUseCashCoupon(true);
-    hasInitializedDiscounts.current = true;
-  }, [isMember, setUseMembershipDiscount, setUseCashCoupon]);
 
   const [isPackageExpanded, setIsPackageExpanded] = useState(false);
   const [isAddOnsExpanded, setIsAddOnsExpanded] = useState(false);
@@ -142,21 +129,28 @@ export function Step4() {
   // Get the first membership plan (or use default if not loaded)
   const membershipPlan = membershipPlans.length > 0 ? membershipPlans[0] : null;
 
-  const planRate = membershipPlan ? Number(membershipPlan.discount_rate) : 1;
-  const discountRate = !isMember && useMembershipDiscount ? planRate : 1;
-  const membershipDiscountPercentage = membershipPlan ? ((1 - planRate) * 100).toFixed(0) : "10";
+  const planRate = Number(isMember
+    ? membershipInfo?.discount_rate ?? 1
+    : membershipPlan?.discount_rate ?? 1);
+  const discountRate = useMembershipDiscount ? planRate : 1;
+  const membershipDiscountLabel = planRate < 1
+    ? `Membership ${((1 - planRate) * 100).toFixed(0)}% off${isMember ? "" : " *"}`
+    : "Membership service discount";
 
-  // Get cash coupon info from membership plan
-  const cashCouponInfo = useMemo(() => {
-    if (!membershipPlan) {
-      return { count: cashCouponCount || 5, amount: 5 };
-    }
-    const count = membershipPlan.coupon_count || 0;
-    const amount = typeof membershipPlan.coupon_amount === "string"
-      ? parseFloat(membershipPlan.coupon_amount)
-      : membershipPlan.coupon_amount;
-    return { count, amount };
-  }, [membershipPlan, cashCouponCount]);
+  const availableMembershipCoupon = getNextMembershipCoupon(coupons);
+  const cashCouponInfo = isMember
+    ? {
+        count: membershipInfo?.gift_coupons_remaining ?? 0,
+        amount: Number(availableMembershipCoupon?.amount ?? 0),
+      }
+    : { count: membershipPlan?.coupon_count ?? 0, amount: Number(membershipPlan?.coupon_amount ?? 0) };
+  const canUseCashCoupon = cashCouponInfo.count > 0 && cashCouponInfo.amount > 0;
+  const previewMembershipCoupon = useCashCoupon && canUseCashCoupon;
+  const cashCouponLabel = isMember && isLoadingCoupons
+    ? "Loading cash coupons…"
+    : cashCouponInfo.count > 0
+      ? `Cash coupon (${cashCouponInfo.count} left)`
+      : "Cash coupon (none available)";
 
   const addOnsPrice = selectedAddOnsDetails.reduce((total, addOn) => total + addOn.price, 0);
   const originalTotal = packagePrice + addOnsPrice + mobileVanServiceAmount + safetyInsuranceAmount;
@@ -193,15 +187,13 @@ export function Step4() {
   const finalTotal = displayPrice.preGstTotal;
 
   const handleMembershipDiscountChange = (checked: boolean) => {
-    hasInitializedDiscounts.current = true;
     setUseMembershipDiscount(checked);
-    if (!checked) {
+    if (!checked && !isMember) {
       setUseCashCoupon(false);
     }
   };
 
   const handleCashCouponChange = (checked: boolean) => {
-    hasInitializedDiscounts.current = true;
     setUseCashCoupon(checked);
   };
 
@@ -223,7 +215,6 @@ export function Step4() {
   };
 
   const handleNoThanks = () => {
-    hasInitializedDiscounts.current = true;
     setUseMembership(false);
     setUseMembershipDiscount(false);
     setUseCashCoupon(false);
@@ -242,7 +233,7 @@ export function Step4() {
     // Fallback to default features if no plan loaded
     return [
       { text: "30$ instant cash coupons", isHighlight: true },
-      { text: "Service discount on the booking where you join" },
+      { text: "10% off additional services" },
       { text: "Priority booking within 3 days" },
       { text: "Free teeth brushing" },
       { text: "Free anal gland expression" },
@@ -264,7 +255,7 @@ export function Step4() {
   const showMembershipPrice = !isMember;
   const membershipTopLabel = getMembershipStepTitle(isMember, membershipInfo?.end_at);
   const isMemberEstimation = useMembershipDiscount && discountRate < 1;
-  const estimationLabel = isMemberEstimation ? "Estimate with membership purchase" : "Service estimate";
+  const estimationLabel = isMemberEstimation ? "Estimation for members" : "Service estimate";
   const estimationTextColor = isMemberEstimation ? "text-[#633479]" : "text-[#4A5565]";
 
   return (
@@ -535,46 +526,45 @@ export function Step4() {
           </div>
 
           <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
-            {!isMember && (
-              <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
-                <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
-                  <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                    Membership discount
+            <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
+              <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
+                <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
+                  Membership discount
+                </p>
+              </div>
+              <div className="flex gap-[calc(12*var(--px393))] items-start relative shrink-0 w-full">
+                <Checkbox
+                  checked={useMembershipDiscount}
+                  onCheckedChange={handleMembershipDiscountChange}
+                  label={membershipDiscountLabel}
+                  containerClassName="relative shrink-0"
+                />
+              </div>
+              <div className="flex items-start justify-between relative shrink-0 w-full">
+                <Checkbox
+                  checked={previewMembershipCoupon}
+                  onCheckedChange={handleCashCouponChange}
+                  disabled={!canUseCashCoupon}
+                  label={cashCouponLabel}
+                  containerClassName="relative shrink-0"
+                />
+                <div className="flex min-w-[calc(44*var(--px393))] justify-end">
+                  <p
+                    className={cn(
+                      "font-comfortaa font-bold leading-[calc(16*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(12*var(--px393))]",
+                      !previewMembershipCoupon && "invisible",
+                    )}
+                  >
+                    -${displayPrice.couponAmount.toFixed(2)}
                   </p>
                 </div>
-                <div className="flex gap-[calc(12*var(--px393))] items-start relative shrink-0 w-full">
-                  <Checkbox
-                    checked={useMembershipDiscount}
-                    onCheckedChange={handleMembershipDiscountChange}
-                    label={`Membership ${membershipDiscountPercentage}% off *`}
-                    containerClassName="relative shrink-0"
-                  />
-                </div>
-                <div className="flex items-start justify-between relative shrink-0 w-full">
-                  <Checkbox
-                    checked={useCashCoupon}
-                    onCheckedChange={handleCashCouponChange}
-                    label={`Cash coupon (${cashCouponInfo.count}x$${cashCouponInfo.amount} left)`}
-                    containerClassName="relative shrink-0"
-                  />
-                  <div className="flex min-w-[calc(44*var(--px393))] justify-end">
-                    <p
-                      className={cn(
-                        "font-comfortaa font-bold leading-[calc(16*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(12*var(--px393))]",
-                        !useCashCoupon && "invisible",
-                      )}
-                    >
-                      -${cashCouponInfo.amount.toFixed(0)}
-                    </p>
-                  </div>
-                </div>
-                <div className="h-0 relative shrink-0 w-full border-t border-[#e0e0e0] my-[calc(4*var(--px393))]" />
               </div>
-            )}
+              <div className="h-0 relative shrink-0 w-full border-t border-[#e0e0e0] my-[calc(4*var(--px393))]" />
+            </div>
             <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
               <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] text-[calc(12*var(--px393))] w-full">
                 <p className="leading-[calc(16*var(--px393))] relative shrink-0">
-                  Total for this servie
+                  Total for this service
                 </p>
                 <p className="leading-[0] relative shrink-0 text-[0px]">
                   {(useMembershipDiscount && discountRate < 1) || previewMembershipCoupon ? (
@@ -587,11 +577,13 @@ export function Step4() {
                   )}
                 </p>
               </div>
-              <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
-                <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                  If selected, {membershipPrice} Membership fee will be added later.
-                </p>
-              </div>
+              {!isMember && (
+                <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
+                  <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
+                    If selected, {membershipPrice} Membership fee will be added later.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -937,42 +929,41 @@ export function Step4() {
 
             {/* Bottom Section: Membership discount */}
             <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
-              {!isMember && (
-                <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
-                  <div className="flex gap-[4px] items-center relative shrink-0 w-full">
-                    <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                      Membership discount
+              <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
+                <div className="flex gap-[4px] items-center relative shrink-0 w-full">
+                  <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
+                    Membership discount
+                  </p>
+                </div>
+                <div className="flex gap-[12px] items-start relative shrink-0 w-full">
+                  <Checkbox
+                    checked={useMembershipDiscount}
+                    onCheckedChange={handleMembershipDiscountChange}
+                    label={membershipDiscountLabel}
+                    containerClassName="relative shrink-0"
+                  />
+                </div>
+                <div className="flex items-start justify-between relative shrink-0 w-full">
+                  <Checkbox
+                    checked={previewMembershipCoupon}
+                    onCheckedChange={handleCashCouponChange}
+                    disabled={!canUseCashCoupon}
+                    label={cashCouponLabel}
+                    containerClassName="relative shrink-0"
+                  />
+                  <div className="flex min-w-[44px] justify-end">
+                    <p
+                      className={cn(
+                        "font-comfortaa font-bold leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px]",
+                        !previewMembershipCoupon && "invisible",
+                      )}
+                    >
+                      -${displayPrice.couponAmount.toFixed(2)}
                     </p>
                   </div>
-                  <div className="flex gap-[12px] items-start relative shrink-0 w-full">
-                    <Checkbox
-                      checked={useMembershipDiscount}
-                      onCheckedChange={handleMembershipDiscountChange}
-                      label={`Membership ${membershipDiscountPercentage}% off *`}
-                      containerClassName="relative shrink-0"
-                    />
-                  </div>
-                  <div className="flex items-start justify-between relative shrink-0 w-full">
-                    <Checkbox
-                      checked={useCashCoupon}
-                      onCheckedChange={handleCashCouponChange}
-                      label={`Cash coupon (${cashCouponInfo.count}x$${cashCouponInfo.amount} left)`}
-                      containerClassName="relative shrink-0"
-                    />
-                    <div className="flex min-w-[44px] justify-end">
-                      <p
-                        className={cn(
-                          "font-comfortaa font-bold leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px]",
-                          !useCashCoupon && "invisible",
-                        )}
-                      >
-                        -${cashCouponInfo.amount.toFixed(0)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="h-0 relative shrink-0 w-full border-t border-[#000000] my-[4px]" />
                 </div>
-              )}
+                <div className="h-0 relative shrink-0 w-full border-t border-[#000000] my-[4px]" />
+              </div>
               <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
                 <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] w-full">
                   <p className="leading-[22.75px] relative shrink-0 text-[12px]">
@@ -989,11 +980,13 @@ export function Step4() {
                     )}
                   </p>
                 </div>
-                <div className="flex gap-[4px] items-center relative shrink-0 w-full">
-                  <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                    If selected, {membershipPrice} Membership fee will be added later.
-                  </p>
-                </div>
+                {!isMember && (
+                  <div className="flex gap-[4px] items-center relative shrink-0 w-full">
+                    <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
+                      If selected, {membershipPrice} Membership fee will be added later.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>

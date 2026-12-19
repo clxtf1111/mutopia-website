@@ -1069,6 +1069,7 @@ export interface MembershipInfoOut {
   end_at?: string | null;
   plan_id?: number | null;
   plan_name?: string | null;
+  discount_rate?: number | string | null;
   gift_coupons_remaining?: number; // default: 0
   last_payment_fee?: number | string | null;
   last_payment_gst?: number | string | null;

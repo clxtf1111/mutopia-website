@@ -1,9 +1,12 @@
+import type { CouponOut } from "./api";
+
 export type CouponLike = {
   id?: number;
   category?: string | null;
   type?: string | null;
   template_name?: string | null;
   notes?: string | null;
+  expires_at?: string | null;
 };
 
 export type CouponGroupType = "general" | "special";
@@ -61,7 +64,8 @@ export function getCouponDisplayName(coupon: CouponLike): string {
 }
 
 export function selectAppliedBookingCoupons<T extends CouponLike & { id: number }>(coupons: readonly T[]): T[] {
-  const gift = coupons.find((coupon) => coupon.id > 0 && ["gift", "membership_gift"].some((type) => coupon.category === type || coupon.type === type))
+  const gift = coupons.filter((coupon) => coupon.id > 0 && ["gift", "membership_gift"].some((type) => coupon.category === type || coupon.type === type))
+    .sort(byCouponExpiry)[0]
     ?? coupons.find((coupon) => coupon.id < 0);
   const nonGift = coupons.find((coupon) => coupon.category === "birthday" || coupon.type === "birthday")
     ?? coupons.find((coupon) => coupon.category === "custom" || coupon.type === "custom");
@@ -75,4 +79,23 @@ export function groupCoupons<T extends CouponLike>(coupons: readonly T[]) {
     (getCouponType(coupon) === "general" ? general : special).push(coupon);
   }
   return { general, special };
+}
+
+// Match redemption order when more than one real gift is selected.
+function byCouponExpiry(a: { id: number; expires_at?: string | null }, b: typeof a): number {
+  const aExpiry = a.expires_at ? Date.parse(a.expires_at) : Infinity;
+  const bExpiry = b.expires_at ? Date.parse(b.expires_at) : Infinity;
+  return aExpiry - bExpiry || a.id - b.id;
+}
+
+export function isUsableBookingCoupon(coupon: CouponOut, now = Date.now()): boolean {
+  return coupon.status === "active" &&
+    (!coupon.valid_from || Date.parse(coupon.valid_from) <= now) &&
+    Boolean(coupon.expires_at && Date.parse(coupon.expires_at) > now);
+}
+
+export function getNextMembershipCoupon(coupons: readonly CouponOut[]): CouponOut | undefined {
+  const now = Date.now();
+  return coupons.filter((coupon) => coupon.type === "membership_gift" && isUsableBookingCoupon(coupon, now))
+    .sort(byCouponExpiry)[0];
 }

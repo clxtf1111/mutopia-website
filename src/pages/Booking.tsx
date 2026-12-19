@@ -14,7 +14,7 @@ import { STEP_TITLES, getMembershipStepTitle } from "@/components/booking/stepTi
 export default function Booking() {
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
-  const { membershipInfo, fetchMembershipInfo, isLoadingMembershipInfo } = useAccountStore();
+  const { membershipInfo, fetchMembershipInfo } = useAccountStore();
   const loadUserInfo = useBookingStore((state) => state.loadUserInfo);
   const {
     currentStep,
@@ -37,11 +37,11 @@ export default function Booking() {
   }, [loadUserInfo, userInfo]);
 
   useEffect(() => {
-    if (currentStep !== 4 || userInfo?.is_member !== true || membershipInfo || isLoadingMembershipInfo) {
-      return;
+    if (!userInfo?.id) return;
+    if (currentStep === 4 || currentStep === 6) {
+      void fetchMembershipInfo();
     }
-    fetchMembershipInfo();
-  }, [currentStep, fetchMembershipInfo, isLoadingMembershipInfo, membershipInfo, userInfo?.is_member]);
+  }, [currentStep, fetchMembershipInfo, userInfo?.id]);
 
   // Render step component based on current step
   const renderStepComponent = () => {
@@ -76,7 +76,7 @@ export default function Booking() {
               currentStep === 3 && petName
                 ? `${petName} - package and add-on`
                 : currentStep === 4
-                  ? getMembershipStepTitle(userInfo?.is_member === true, membershipInfo?.end_at)
+                  ? getMembershipStepTitle(membershipInfo?.is_member ?? (userInfo?.is_member === true), membershipInfo?.end_at)
                 : STEP_TITLES[currentStep] || "Address and service type"
             }
           />
