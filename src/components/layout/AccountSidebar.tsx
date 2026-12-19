@@ -8,6 +8,7 @@ const mainNavItems: SidebarNavItem[] = [
   { id: "orders", label: "Orders", path: "/account/orders", iconName: "calendar" },
   { id: "reports", label: "Care History", path: "/account/reports", iconName: "submit-ai-health-report" },
   { id: "expenses", label: "Pet Spending", path: "/account/expenses", iconName: "shop" },
+  { id: "supplies", label: "Pet Supplies", path: "/account/supplies", iconName: "shop" },
   { id: "rewards", label: "Rewards", path: "/account/rewards", iconName: "gift" },
   { id: "offers", label: "Offers & Coupons", path: "/account/offers", iconName: "shop" },
   { id: "notifications", label: "Notifications", path: "/account/notifications", iconName: "notify", badge: 0 },

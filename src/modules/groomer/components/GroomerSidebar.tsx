@@ -5,6 +5,7 @@ const mainNavItems: SidebarNavItem[] = [
   { id: "dashboard", label: "Dashboard", path: "/groomer/dashboard", iconName: "logo" },
   { id: "my-work", label: "My work", path: "/groomer/my-work", iconName: "clock" },
   { id: "earnings", label: "Earnings", path: "/groomer/earnings", iconName: "earning" },
+  { id: "promotions", label: "Promotions", path: "/groomer/promotions", iconName: "gift" },
   { id: "my-account", label: "My Account", path: "/groomer/account", iconName: "account-3" },
 ];
 

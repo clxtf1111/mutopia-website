@@ -19,8 +19,10 @@ const customerWorkspaceLinks = [
   { label: "Orders", path: "/account/orders" },
   { label: "Care History", path: "/account/reports" },
   { label: "Pet Spending", path: "/account/expenses" },
+  { label: "Pet Supplies", path: "/account/supplies" },
   { label: "Offers & Coupons", path: "/account/offers" },
   { label: "Rewards", path: "/account/rewards" },
+  { label: "Partner workspace", path: "/partner/workspace" },
 ];
 
 export default function AccountDropdown({

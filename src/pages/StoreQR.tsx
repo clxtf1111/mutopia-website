@@ -1,11 +1,28 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
-import { createPet, createStoreVisit, type StoreVisitOut } from "@/lib/api";
+import { createPet, createStoreVisit, getPetBreeds, type PetBreedOut, type StoreVisitOut } from "@/lib/api";
 import type { Gender, PetType } from "@/components/booking/bookingStore";
+import { getPetBreedOptions } from "@/lib/petBreeds";
+
+function getShareableAppOrigin(): string {
+  const configuredOrigin = import.meta.env.VITE_PUBLIC_APP_URL?.trim();
+  if (configuredOrigin) {
+    try {
+      return new URL(configuredOrigin).origin;
+    } catch {
+      // Fall back to the current public host if the optional override is malformed.
+    }
+  }
+
+  const { hostname, origin } = window.location;
+  const isPrivateIpv4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(hostname);
+  const isLocalHost = hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "0.0.0.0";
+  return isLocalHost || isPrivateIpv4 || hostname === "::1" ? "https://mutopia.ca" : origin;
+}
 
 async function generateQRDataURI(text: string): Promise<string> {
   const QRCode = await import("qrcode");
@@ -28,14 +45,40 @@ export default function StoreQR() {
   const [newPetName, setNewPetName] = useState("");
   const [newPetType, setNewPetType] = useState<PetType>("dog");
   const [newPetBreed, setNewPetBreed] = useState("");
+  const [newPetIsMixedBreed, setNewPetIsMixedBreed] = useState(false);
+  const [newPetPreciseType, setNewPetPreciseType] = useState("");
   const [newPetGender, setNewPetGender] = useState<Gender>("unknown");
   const [newPetBirthday, setNewPetBirthday] = useState("");
   const [isSavingPet, setIsSavingPet] = useState(false);
+  const [petBreeds, setPetBreeds] = useState<PetBreedOut[]>([]);
+  const [isLoadingBreeds, setIsLoadingBreeds] = useState(false);
+  const [breedLoadError, setBreedLoadError] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const breedOptions = useMemo(() => getPetBreedOptions(newPetType, petBreeds), [newPetType, petBreeds]);
 
   useEffect(() => {
     if (userInfo?.id) void fetchPets({ force: true });
   }, [userInfo?.id, fetchPets]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingBreeds(true);
+    void getPetBreeds()
+      .then((breeds) => {
+        if (!cancelled) {
+          setPetBreeds(breeds);
+          setBreedLoadError(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBreedLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingBreeds(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (pets.length && (selectedPetId === "" || !pets.some((pet) => pet.id === selectedPetId))) {
@@ -43,9 +86,12 @@ export default function StoreQR() {
     }
   }, [pets, selectedPetId]);
 
-  const visitURL = visit?.visit_token
-    ? `${window.location.origin}/grooming/check-in?token=${encodeURIComponent(visit.visit_token)}`
-    : "";
+  const visitURL = useMemo(() => {
+    if (!visit?.visit_token) return "";
+    const url = new URL("/grooming/check-in", getShareableAppOrigin());
+    url.searchParams.set("token", visit.visit_token);
+    return url.toString();
+  }, [visit?.visit_token]);
 
   useEffect(() => {
     if (!visitURL) {
@@ -79,8 +125,12 @@ export default function StoreQR() {
 
   const saveQuickPet = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!newPetName.trim() || !newPetBreed.trim()) {
-      toast.error("Enter your pet’s name and breed to continue.");
+    if (!newPetName.trim() || (newPetType !== "other" && !newPetBreed.trim()) || (newPetType === "other" && !newPetPreciseType.trim())) {
+      toast.error(newPetType === "other" ? "Enter your pet’s name and pet type to continue." : "Enter your pet’s name and choose a breed to continue.");
+      return;
+    }
+    if (newPetType !== "other" && (isLoadingBreeds || breedLoadError || !breedOptions.includes(newPetBreed))) {
+      toast.error("Choose a breed from the list before saving.");
       return;
     }
     setIsSavingPet(true);
@@ -88,7 +138,7 @@ export default function StoreQR() {
       const pet = await createPet({
         name: newPetName.trim(),
         pet_type: newPetType,
-        breed: newPetBreed.trim(),
+        ...(newPetType === "other" ? { precise_type: newPetPreciseType.trim() } : { breed: newPetBreed, mixed_breed: newPetIsMixedBreed }),
         gender: newPetGender,
         birthday: newPetBirthday || null,
       });
@@ -172,13 +222,30 @@ export default function StoreQR() {
                   <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Coco" />
                 </label>
                 <label className="text-xs font-semibold text-[#45634D]">Pet type *
-                  <select value={newPetType} onChange={(event) => setNewPetType(event.target.value as PetType)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
+                  <select value={newPetType} onChange={(event) => { setNewPetType(event.target.value as PetType); setNewPetBreed(""); }} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
                     <option value="dog">Dog</option><option value="cat">Cat</option><option value="other">Other</option>
                   </select>
                 </label>
-                <label className="text-xs font-semibold text-[#45634D]">Breed *
-                  <input required maxLength={100} value={newPetBreed} onChange={(event) => setNewPetBreed(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Shih Tzu or mixed breed" />
-                </label>
+                {newPetType === "other" ? (
+                  <label className="text-xs font-semibold text-[#45634D]">Pet type details *
+                    <input required maxLength={100} value={newPetPreciseType} onChange={(event) => setNewPetPreciseType(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Rabbit" />
+                  </label>
+                ) : (
+                  <>
+                    <label className="text-xs font-semibold text-[#45634D]">{newPetIsMixedBreed ? "Primary breed *" : "Breed *"}
+                      <select required value={newPetBreed} onChange={(event) => setNewPetBreed(event.target.value)} disabled={isLoadingBreeds || breedLoadError || breedOptions.length === 0} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal disabled:cursor-not-allowed disabled:bg-[#F4F7F4]">
+                        <option value="">{isLoadingBreeds ? "Loading breeds…" : breedLoadError ? "Breed list unavailable" : "Select a breed"}</option>
+                        {breedOptions.map((breed) => <option key={breed} value={breed}>{breed}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-[#45634D]">
+                      <input type="checkbox" checked={newPetIsMixedBreed} onChange={(event) => setNewPetIsMixedBreed(event.target.checked)} className="size-4 accent-[#3F7652]" />
+                      Mixed breed
+                    </label>
+                    {breedLoadError && <p role="alert" className="text-xs text-[#9B4E35]">Could not load the breed list. Refresh this page and try again.</p>}
+                    {!isLoadingBreeds && !breedLoadError && breedOptions.length === 0 && <p role="status" className="text-xs text-[#718174]">No breeds are listed for this pet type yet.</p>}
+                  </>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs font-semibold text-[#45634D]">Sex
                     <select value={newPetGender} onChange={(event) => setNewPetGender(event.target.value as Gender)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
@@ -191,7 +258,7 @@ export default function StoreQR() {
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-3">
-                <button type="submit" disabled={isSavingPet} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSavingPet ? "Saving…" : "Save pet and continue"}</button>
+                <button type="submit" disabled={isSavingPet || (newPetType !== "other" && (isLoadingBreeds || breedLoadError || breedOptions.length === 0))} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSavingPet ? "Saving…" : "Save pet and continue"}</button>
                 {pets.length > 0 && <button type="button" onClick={() => setShowAddPet(false)} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Cancel</button>}
               </div>
             </form>

@@ -21,6 +21,8 @@ import { groomerRoutes } from "@/modules/groomer/routes";
 import PartnerWorkspacePreview from "@/modules/partner/PartnerWorkspacePreview";
 import PartnerTypeSelectionPreview from "@/modules/partner/PartnerTypeSelectionPreview";
 import PartnerOnboardingPreview from "@/modules/partner/PartnerOnboardingPreview";
+import PartnerWorkspace from "@/modules/partner/PartnerWorkspace";
+import PartnerSetup from "@/modules/partner/PartnerSetup";
 import { isPreviewEnvironment } from "@/lib/previewEnvironment";
 
 export const router = createBrowserRouter([
@@ -43,6 +45,14 @@ export const router = createBrowserRouter([
       {
         path: "partner/join",
         element: <PartnerTypeSelectionPreview />,
+      },
+      {
+        path: "partner/setup",
+        element: <PartnerSetup />,
+      },
+      {
+        path: "partner/workspace",
+        element: <PartnerWorkspace />,
       },
       {
         path: "partner/onboarding-preview",

@@ -17,13 +17,7 @@ import type { WeightUnit, Gender, PetType, Behavior, CoatCondition, GroomingFreq
 import { ReferenceStylesUpload } from "@/components/booking/ReferenceStylesUpload";
 import type { PetBreedOut, PetOut } from "@/lib/api";
 import { uploadPetPhoto, uploadReferencePhoto, buildImageUrl } from "@/lib/api";
-
-function getBreedOptions(petType: PetType, breeds: PetBreedOut[]): string[] {
-  return breeds
-    .filter((breed) => breed.pet_type === petType)
-    .map((breed) => breed.breed)
-    .sort();
-}
+import { getPetBreedOptions } from "@/lib/petBreeds";
 
 export interface PetFormProps {
   carePassportSlot?: ReactNode;
@@ -1210,7 +1204,7 @@ export function PetForm({
   // Clear breed when pet type changes and current breed is not in the new options
   useEffect(() => {
     if (previousPetTypeRef.current !== petType) {
-      const breedOptions = getBreedOptions(petType, petBreeds);
+      const breedOptions = getPetBreedOptions(petType, petBreeds);
       if (breed && !breedOptions.includes(breed)) {
         setBreed("");
       }
@@ -1378,7 +1372,7 @@ export function PetForm({
                     placeholder={isLoadingBreeds ? "Loading breeds..." : "Select or type breed"}
                     value={breed}
                     onValueChange={setBreed}
-                    options={getBreedOptions(petType, petBreeds)}
+                    options={getPetBreedOptions(petType, petBreeds)}
                     disabled={isLoadingBreeds}
                     error={validationErrors.breed}
                     leftElement={
