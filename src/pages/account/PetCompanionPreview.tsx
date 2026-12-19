@@ -37,6 +37,8 @@ interface CapturedDaily {
   stool: CapturedField | null;
   mood: CapturedField | null;
   activity: CapturedField | null;
+  water: string | null;
+  medication: string | null;
   extra: string | null;
 }
 
@@ -140,9 +142,11 @@ const INITIAL_SPENDING: SpendingHistoryEntry[] = [
 
 const DEFAULT_GOALS = [
   { id: "daily_routine", label: "Daily routine", selected: true },
+  { id: "activity", label: "Activity", selected: true },
   { id: "coat_care", label: "Coat care", selected: true },
-  { id: "activity", label: "Activity", selected: false },
-  { id: "spending", label: "Spending", selected: false },
+  { id: "appetite_feeding", label: "Appetite & feeding", selected: false },
+  { id: "pet_spending", label: "Pet spending", selected: false },
+  { id: "vet_follow_up", label: "Vet follow-up", selected: false },
 ];
 
 const EMPTY_CAPTURED: CapturedDaily = {
@@ -150,8 +154,15 @@ const EMPTY_CAPTURED: CapturedDaily = {
   stool: null,
   mood: null,
   activity: null,
+  water: null,
+  medication: null,
   extra: null,
 };
+
+function localTodayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   if (typeof window === "undefined") return null;
@@ -179,6 +190,7 @@ export default function PetCompanionPreview() {
   const [listening, setListening] = useState(false);
 
   const [captured, setCaptured] = useState<CapturedDaily>(EMPTY_CAPTURED);
+  const [recordDate, setRecordDate] = useState<string>(localTodayIso);
   const [todaySaved, setTodaySaved] = useState(false);
   const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
   const [spendingSaved, setSpendingSaved] = useState(false);
@@ -203,7 +215,7 @@ export default function PetCompanionPreview() {
   const activePet = PETS[petKey];
   const petName = activePet.name;
 
-  const dailyCount = (["appetite", "stool", "mood", "activity", "extra"] as const).filter((k) =>
+  const dailyCount = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).filter((k) =>
     Boolean(captured[k]),
   ).length;
   const totalCapturedCount = dailyCount + (spendingDraft ? 1 : 0) + (medicalDraft ? 1 : 0);
@@ -248,6 +260,7 @@ export default function PetCompanionPreview() {
     speechRef.current?.stop();
     if (voiceFallbackTimerRef.current) window.clearTimeout(voiceFallbackTimerRef.current);
     setCaptured(EMPTY_CAPTURED);
+    setRecordDate(localTodayIso());
     setTodaySaved(false);
     setSpendingDraft(null);
     setSpendingSaved(false);
@@ -270,7 +283,9 @@ export default function PetCompanionPreview() {
     const spend = overrideSpending !== undefined ? overrideSpending : spendingDraft;
     const summaryParts: string[] = [];
 
-    const hasDaily = (["appetite", "stool", "mood", "activity", "extra"] as const).some((k) => Boolean(daily[k]));
+    const hasDaily = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).some((k) =>
+      Boolean(daily[k]),
+    );
 
     if (hasDaily && !todaySaved) {
       setTodaySaved(true);
@@ -278,12 +293,15 @@ export default function PetCompanionPreview() {
       if (daily.stool) summaryParts.push(`Stool: ${daily.stool.status}`);
       if (daily.mood) summaryParts.push(`Mood: ${daily.mood.status}`);
       if (daily.activity) summaryParts.push(`Activity: ${daily.activity.status}`);
+      if (daily.water) summaryParts.push(`Water: ${daily.water}`);
+      if (daily.medication) summaryParts.push(`Medication: ${daily.medication}`);
       if (daily.extra) summaryParts.push(`Note: ${daily.extra}`);
 
+      const isToday = recordDate === localTodayIso();
       setHistoryItems((prev) => [
         {
           id: `saved-${Date.now()}`,
-          dateLabel: "Today (Just saved)",
+          dateLabel: isToday ? "Today (Just saved)" : `${recordDate} (Just saved)`,
           badge: "✓ Logged",
           badgeTone: "green",
           summary: summaryParts.join(" · "),
@@ -541,6 +559,14 @@ export default function PetCompanionPreview() {
       nextCaptured.activity = { status: "Walked / played", note: displayMessage };
       tags.push("Activity: Walked / played");
     }
+    if (lower.includes("water") || lower.includes("drink") || lower.includes("thirst") || lower.includes("喝水")) {
+      nextCaptured.water = displayMessage;
+      tags.push("Water note");
+    }
+    if (lower.includes("pill") || lower.includes("dose") || lower.includes("heartworm") || lower.includes("meds") || lower.includes("吃药")) {
+      nextCaptured.medication = displayMessage;
+      tags.push("Medication note");
+    }
     if (lower.includes("itch") || lower.includes("dry") || lower.includes("scratch")) {
       nextCaptured.extra = "Coat feels dry / itchy";
       tags.push("Coat note");
@@ -684,6 +710,8 @@ export default function PetCompanionPreview() {
       ["stool", "Stool"],
       ["mood", "Mood & Energy"],
       ["activity", "Activity"],
+      ["water", "Water"],
+      ["medication", "Medication"],
       ["extra", "Note"],
     ] as const
   )
@@ -1428,7 +1456,7 @@ export default function PetCompanionPreview() {
                 {/* 1. Today's Captured Check-in */}
                 <section className="rounded-2xl bg-[#FAF7F4] border border-[#E5D9D2] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#352D2A]">Today’s Check-in</span>
+                    <span className="text-xs font-bold text-[#352D2A]">Daily Check-in</span>
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                         todaySaved
@@ -1440,6 +1468,23 @@ export default function PetCompanionPreview() {
                     >
                       {todaySaved ? "Saved ✓" : dailyCount > 0 ? "Unsaved draft" : "Not logged"}
                     </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#7B665D]">
+                    <label htmlFor="pcp-record-date" className="font-medium">
+                      Date
+                    </label>
+                    <input
+                      id="pcp-record-date"
+                      type="date"
+                      max={localTodayIso()}
+                      value={recordDate}
+                      disabled={todaySaved}
+                      onChange={(e) => {
+                        if (e.target.value) setRecordDate(e.target.value);
+                      }}
+                      className="rounded-lg border border-[#DECFC7] bg-white px-2 py-1 text-xs text-[#352D2A] disabled:opacity-60"
+                    />
                   </div>
 
                   {dailyFieldRows.length === 0 ? (
@@ -1635,6 +1680,42 @@ export default function PetCompanionPreview() {
                         <span>Book At-Your-Door Grooming</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                        <Link to="/grooming/store-qr" className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
+                          I’m at a salon now →
+                        </Link>
+                        <Link to="/preview/care-history" className="font-semibold text-[#587538] hover:underline">
+                          Past summaries →
+                        </Link>
+                      </div>
+                    </div>
+                  </details>
+
+                  <details className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
+                    <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
+                      <span className="flex items-center gap-2">
+                        <span>🔔</span>
+                        <span>Updates &amp; Reminders</span>
+                      </span>
+                      <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
+                    </summary>
+                    <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
+                      <div className="p-2.5 rounded-xl bg-[#FAF7F4] space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#587538]">Care Summary</div>
+                        <div className="font-semibold text-[#352D2A]">Two-week Care Summary ready</div>
+                        <Link
+                          to="/preview/care-history?tab=summary"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#587538] hover:underline"
+                        >
+                          <span>Read summary</span>
+                          <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-[#FAF7F4] space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#DE6A07]">Sample Booking</div>
+                        <div className="font-semibold text-[#352D2A]">Your groomer is on the way</div>
+                        <p className="text-[11px] text-[#7B665D]">{petName} · At-Your-Door Grooming (sample status)</p>
+                      </div>
                     </div>
                   </details>
 
