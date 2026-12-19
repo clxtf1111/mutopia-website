@@ -141,15 +141,32 @@ function getSteps(scenario: CompanionScenario, petName: string, pets: PetOut[], 
   }];
 }
 
-function flowTestItems(scenario: CompanionScenario) {
-  const common: Record<CompanionScenario, string[]> = {
-    daily: ["Confirm the check-in date", "Appetite and details if changed", "Stool and details if changed", "Mood and details if different", "Activity and details if reduced", "Optional water and medication notes", "Anything else", "Save to this pet’s daily history"],
-    spending: ["Receipt photo or order screenshot (optional)", "What was purchased", "Amount in CAD", "Purchase date", "Category", "Pet or household", "Save to Pet Spending"],
-    grooming: ["Choose booking, salon handoff, or past summaries", "Open the matching next action"],
-    medical: ["Confirm visit date", "Reason for visit", "Observed signs", "Clinic", "Clinic findings or tests", "Medication or treatment", "Care instructions / follow-up", "Documents or invoice", "Optional cost and other note", "Review the visit summary"],
-    chat: ["Give consent for a private AI chat", "Ask a pet-care question", "Review the assistant's reply"],
+function flowGuideSteps(scenario: CompanionScenario, petName: string, pets: PetOut[]) {
+  if (scenario === "daily") {
+    const branches = [
+      { appetite: "Changed", stool: "Changed", mood: "Different", activity: "Less active" },
+      { appetite: "Changed", stool: "Changed", mood: "Different", activity: "Walked / played" },
+    ];
+    const byId = new Map<string, Step>();
+    branches.flatMap((answers) => getSteps(scenario, petName, pets, answers)).forEach((step) => byId.set(step.id, step));
+    const order = ["checkinDate", "appetite", "appetite_detail", "stool", "stool_detail", "mood", "mood_detail", "activity", "activity_detail", "activity_amount", "water", "medication", "dailyExtra"];
+    return order.map((id) => byId.get(id)).filter((step): step is Step => Boolean(step));
+  }
+  if (scenario === "spending") return getSteps(scenario, petName, pets, { receipt: "Receipt attached" });
+  if (scenario === "chat") return [];
+  return getSteps(scenario, petName, pets, {});
+}
+
+function flowBranchNote(scenario: CompanionScenario, stepId: string) {
+  const branches: Record<string, string> = {
+    appetite_detail: "Shown when appetite is marked Changed",
+    stool_detail: "Shown when stool is marked Changed",
+    mood_detail: "Shown when mood is marked Different",
+    activity_detail: "Shown when activity is marked Less active",
+    activity_amount: "Shown when activity is marked Walked / played",
+    purchase: "Can be skipped when a receipt is attached",
   };
-  return common[scenario];
+  return branches[stepId] ?? (scenario === "daily" && ["water", "medication", "dailyExtra"].includes(stepId) ? "Optional question" : "");
 }
 
 function MessageBubble({ message, petName }: { message: Message; petName: string }) {
@@ -165,20 +182,21 @@ function MessageBubble({ message, petName }: { message: Message; petName: string
   );
 }
 
-function FlowGuide({ scenario, steps, currentStepId, answers, previewMode }: { scenario: CompanionScenario; steps: Step[]; currentStepId: string | null; answers: AnswerMap; previewMode: boolean }) {
-  const plannedSteps = flowTestItems(scenario);
-  const completedCount = Object.keys(answers).filter((key) => answers[key].trim()).length;
-  const currentStep = steps.find((step) => step.id === currentStepId);
+function FlowGuide({ scenario, petName, pets, currentStepId, answers, previewMode }: { scenario: CompanionScenario; petName: string; pets: PetOut[]; currentStepId: string | null; answers: AnswerMap; previewMode: boolean }) {
+  const plannedSteps = flowGuideSteps(scenario, petName, pets);
+  const completedCount = plannedSteps.filter((step) => answers[step.id]?.trim()).length;
   return (
     <div className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2"><div><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[#64866A]">Tester view</p><h3 className="mt-1 font-comfortaa text-base font-bold text-[#315B42]">Conversation flow</h3></div><span className="rounded-full bg-[#F0F7F0] px-2.5 py-1 text-[10px] font-bold text-[#58715D]">{previewMode ? "Preview only" : "Test guide"}</span></div>
-      <p className="mt-2 text-xs leading-5 text-[#718174]">See the complete path and collected fields without finishing the chat.</p>
-      <div className="mt-3 flex items-center justify-between rounded-lg bg-[#F7FBF7] px-3 py-2"><span className="text-xs font-semibold text-[#58715D]">{scenarioNames[scenario]}</span><span className="text-[10px] tabular-nums text-[#718174]">{completedCount} captured</span></div>
-      <ol className="mt-3 space-y-2.5">{plannedSteps.map((item, index) => {
-        const finished = index < completedCount;
-        const current = currentStep ? item.toLowerCase().includes(currentStep.field.toLowerCase().split(" ")[0]) : false;
-        return <li key={item} className="flex gap-2.5"><span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${finished ? "bg-[#E3F0E3] text-[#416B4A]" : current ? "bg-[#3F7652] text-white" : "bg-[#F1F4F1] text-[#829184]"}`}>{finished ? <Check className="size-3" aria-hidden="true" /> : index + 1}</span><span className={`text-xs leading-5 ${current ? "font-bold text-[#315B42]" : "text-[#687B6C]"}`}>{item}</span></li>;
+      <p className="mt-2 text-xs leading-5 text-[#718174]">See the exact Companion prompts, fields collected, and conditional questions without finishing the conversation.</p>
+      <div className="mt-3 flex items-center justify-between rounded-lg bg-[#F7FBF7] px-3 py-2"><span className="text-xs font-semibold text-[#58715D]">{scenarioNames[scenario]}</span><span className="text-[10px] tabular-nums text-[#718174]">{completedCount} answered</span></div>
+      {scenario === "chat" ? <p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#687B6C]">Free chat first explains what information would be sent to the configured AI service and asks the user to consent. It is currently unavailable where AI chat is disabled.</p> : <ol className="mt-3 space-y-2.5">{plannedSteps.map((step, index) => {
+        const finished = Boolean(answers[step.id]?.trim());
+        const current = step.id === currentStepId;
+        const branchNote = flowBranchNote(scenario, step.id);
+        return <li key={step.id} aria-current={current ? "step" : undefined} className="flex gap-2.5"><span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${finished ? "bg-[#E3F0E3] text-[#416B4A]" : current ? "bg-[#3F7652] text-white" : "bg-[#F1F4F1] text-[#829184]"}`}>{finished ? <Check className="size-3" aria-hidden="true" /> : index + 1}</span><div className={`min-w-0 text-xs leading-5 ${current ? "font-bold text-[#315B42]" : "text-[#687B6C]"}`}><p>{step.prompt}</p><p className="mt-0.5 text-[10px] font-medium text-[#829184]">Collects: {step.field}{branchNote ? ` · ${branchNote}` : step.optional ? " · Optional" : ""}</p></div></li>;
       })}</ol>
+      }
       <div className="mt-4 border-t border-[#E8F0E8] pt-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#64866A]">When reminders appear</p><div className="mt-2 space-y-2 text-xs leading-5 text-[#687B6C]"><p><strong className="text-[#526B57]">Daily check-in:</strong> appears after 9 a.m. Vancouver time if this pet has no saved check-in for today.</p><p><strong className="text-[#526B57]">Grooming due:</strong> appears when a grooming frequency is set and the last completed salon or At Your Door service is past due.</p><p><strong className="text-[#526B57]">Supplies running low:</strong> appears when a tracked household item is below its owner-set threshold; the reminder repeats weekly.</p><p><strong className="text-[#526B57]">Care Summary:</strong> a two-week summary is generated every other Monday for pets with care records and appears in notifications.</p><p><strong className="text-[#526B57]">Groomer arriving:</strong> an At Your Door booking sends this update when the groomer checks in; salon handoffs do not create booking alerts.</p></div></div>
       {previewMode && <div className="mt-4 rounded-xl bg-[#FBF6EE] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7140]">Example notifications · sample only</p><p className="mt-2 text-xs leading-5 text-[#755B3B]">“Mochi’s grooming may be due soon.”<br />“Your two-week Care Summary is ready.”<br />“Your groomer is on the way.”</p></div>}
     </div>
@@ -572,7 +590,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
 
   return (
     <div className={previewMode ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]" : "grid gap-4"}>
-      {previewMode && <details className="rounded-xl border border-[#D8E8D9] bg-white p-3 lg:hidden" open={testGuideOpen} onToggle={(event) => setTestGuideOpen((event.currentTarget as HTMLDetailsElement).open)}><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-[#315B42]">Review the test flow <ChevronDown className="size-4" aria-hidden="true" /></summary><div className="mt-3"><FlowGuide scenario={scenario} steps={steps} currentStepId={currentStepId} answers={answers} previewMode={previewMode} /></div></details>}
+      {previewMode && <details className="rounded-xl border border-[#D8E8D9] bg-white p-3 lg:hidden" open={testGuideOpen} onToggle={(event) => setTestGuideOpen((event.currentTarget as HTMLDetailsElement).open)}><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-[#315B42]">Review the test flow <ChevronDown className="size-4" aria-hidden="true" /></summary><div className="mt-3"><FlowGuide scenario={scenario} petName={pet.name} pets={pets} currentStepId={currentStepId} answers={answers} previewMode={previewMode} /></div></details>}
 
       <section className="min-w-0 overflow-hidden rounded-2xl border border-[#D8E8D9] bg-white shadow-sm" aria-label={`${scenarioTitle} conversation`}>
         <header className="flex flex-wrap items-center gap-3 border-b border-[#E8F0E8] px-4 py-4 sm:px-5"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EAF4EA] text-[#3F7652]"><Sparkles className="size-5" aria-hidden="true" /></span><div className="min-w-0"><h2 className="font-comfortaa text-sm font-bold text-[#315B42]">Pet Companion</h2><p className="mt-1 text-xs text-[#66796A]">Talking about {pet.name}</p></div><span className="ml-auto rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{scenarioTitle}</span></header>
@@ -612,7 +630,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
         </div>}
       </section>
 
-      {previewMode && <aside className="hidden lg:block"><div className="sticky top-4"><FlowGuide scenario={scenario} steps={steps} currentStepId={currentStepId} answers={answers} previewMode={previewMode} /></div></aside>}
+      {previewMode && <aside className="hidden lg:block"><div className="sticky top-4"><FlowGuide scenario={scenario} petName={pet.name} pets={pets} currentStepId={currentStepId} answers={answers} previewMode={previewMode} /></div></aside>}
       {!previewMode && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1EAE1] bg-white px-4 py-3"><p className="flex items-center gap-2 text-xs leading-5 text-[#687B6C]"><ClipboardList className="size-4 shrink-0 text-[#5F8A67]" aria-hidden="true" />{todayCheckIn === "saved" ? "Today’s check-in is already saved." : todayCheckIn === "missing" ? "No check-in has been saved today yet." : "Your care notes and visit summaries stay in Care History."}</p><Link to="/account/notifications" className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#3F7652]">Updates & reminders<ArrowRight className="size-4" aria-hidden="true" /></Link></div>}
     </div>
   );
