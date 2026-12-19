@@ -10,6 +10,7 @@ import GroomerPerformancePage from "@/modules/groomer/pages/GroomerPerformancePa
 import GroomerNotificationsPage from "@/modules/groomer/pages/GroomerNotificationsPage";
 import GroomerHealthDetailsPage from "@/modules/groomer/pages/GroomerHealthDetailsPage";
 import GroomerPhotoHealthInspectionPage from "@/modules/groomer/pages/GroomerPhotoHealthInspectionPage";
+import GroomerPromotionsPage from "@/modules/groomer/pages/GroomerPromotionsPage";
 
 export const groomerRoutes = [
   {
@@ -46,6 +47,10 @@ export const groomerRoutes = [
           {
             path: "menu",
             element: <GroomerMenuPage />,
+          },
+          {
+            path: "promotions",
+            element: <GroomerPromotionsPage />,
           },
           {
             path: "notifications",

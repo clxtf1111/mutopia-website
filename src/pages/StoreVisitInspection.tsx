@@ -361,7 +361,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
   const stepTitle = stepConfig?.title ?? "Notes & report";
 
   return (
-    <main className="min-h-screen bg-[#633479] pb-20">
+    <main className="min-h-screen bg-[#315B42] pb-20">
       <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
         {previewMode && <p className="mb-4 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs leading-5 text-white">Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.</p>}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-white">
@@ -371,10 +371,10 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
 
         <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#633479]">Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. {previewMode ? "Try the photo and note interactions locally; no information is saved." : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}</p></div>
-            <span className="rounded-full bg-[#F1EAF5] px-3 py-1.5 text-xs font-bold text-[#633479]">{completedStepCount}/5 photo steps complete</span>
+            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#315B42]">Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. {previewMode ? "Try the photo and note interactions locally; no information is saved." : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}</p></div>
+            <span className="rounded-full bg-[#EAF4EA] px-3 py-1.5 text-xs font-bold text-[#315B42]">{completedStepCount}/5 photo steps complete</span>
           </div>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#EEE8F1]"><div className="h-full rounded-full bg-[#633479] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
         </header>
 
         {stepConfig ? (
@@ -387,16 +387,16 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                   {stepConfig.areas.map((config) => {
                     const areaPhotos = photos.filter((photo) => photo.area === toStoreArea(config.area));
                     return (
-                      <div key={config.area} className="rounded-xl border border-[#D4C9E0] bg-[#FAFAFA] p-3">
+                      <div key={config.area} className="rounded-xl border border-[#D8E8D9] bg-[#FAFAFA] p-3">
                         <h3 className="mb-3 text-sm font-bold text-[#4A3C2A]">{config.label}</h3>
                         <div className="grid grid-cols-2 gap-2">
                           {areaPhotos.map((photo) => (
                             <div key={photo.id} className="relative">
-                              <button type="button" onClick={() => setReviewPhotoId(photo.id)} className="block aspect-square w-full overflow-hidden rounded-lg border border-[#D4C9E0]"><img src={photo.url} alt={config.label} className="size-full object-cover" /></button>
-                              <button type="button" onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#633479]">Remove photo</button>
+                              <button type="button" onClick={() => setReviewPhotoId(photo.id)} className="block aspect-square w-full overflow-hidden rounded-lg border border-[#D8E8D9]"><img src={photo.url} alt={config.label} className="size-full object-cover" /></button>
+                              <button type="button" onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">Remove photo</button>
                             </div>
                           ))}
-                          <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#B7A6C5] bg-white p-2 text-center text-xs font-semibold text-[#633479] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
+                          <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#A7C5AA] bg-white p-2 text-center text-xs font-semibold text-[#315B42] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
                             <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={uploadingArea === toStoreArea(config.area)} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
                             <Camera className="size-5" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
                           </label>
@@ -430,16 +430,16 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
               <div className="mt-5 grid gap-3">
                 {IMPRESSIONS.map(([value, title, detail]) => {
                   const selected = overallProfessionalImpression === value;
-                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#D99C2B] bg-[#FFF7E7]" : "border-[#D4C9E0] bg-white hover:bg-[#FAF7FB]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
+                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
                 })}
               </div>
             </section>
             <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
               <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
               <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
-              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#633479]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#633479] bg-[#F1EAF5] text-[#633479]" : "border-[#D4C9E0] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
-              <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D4C9E0] p-3 text-sm font-normal outline-none focus:border-[#633479]" /></label>
-              <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D4C9E0] p-3 text-sm font-normal outline-none focus:border-[#633479]" /></label>
+              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
+              <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+              <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
             </section>
             <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton loading={submitting} onClick={() => void submit()}><Check className="mr-2 size-4" /> Submit & Generate Grooming Report</OrangeButton></div>
           </div>

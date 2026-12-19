@@ -90,6 +90,7 @@ export interface RegisterCompleteIn {
   birthday: string;
   address: string;
   invite_code?: string | null;
+  partner_invite_code?: string | null;
   receive_marketing_message: boolean;
   password1: string;
   password2: string;
@@ -3391,7 +3392,7 @@ export interface StoreVisitOut {
   handover_note: string;
   overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
   analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
-  analysis_error_code?: "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
+  analysis_error_code?: "provider_not_configured" | "provider_auth_failed" | "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
   analysis_results: Record<string, { status: string; description: string }>;
   analysis_summary: string;
   partner_claimed: boolean;
@@ -3406,20 +3407,24 @@ export interface StoreVisitCreateIn {
 
 export interface PartnerProfileOut {
   id: number;
-  partner_type: "salon";
+  partner_type: "salon" | "independent_groomer" | "veterinary" | "daycare" | "boarding" | "training" | "pet_retail" | "activity" | "other_service";
   business_name: string;
   contact_email: string;
   address: string;
   created_at: string;
+  invite_code?: string;
   referral_points_awarded?: boolean;
 }
 
 export interface PartnerProfileCreateIn {
-  partner_type: "salon";
+  partner_type: Exclude<PartnerProfileOut["partner_type"], "independent_groomer">;
   business_name: string;
   contact_email: string;
   address?: string;
   store_visit_token?: string;
+  store_visit_claim_token?: string;
+  partner_invite_code?: string;
+  owner_invite_code?: string;
 }
 
 export interface PointsLedgerEntryOut {
@@ -3434,6 +3439,8 @@ export interface PointsLedgerEntryOut {
 export interface PointsBalanceOut {
   balance: number;
   items: PointsLedgerEntryOut[];
+  name?: string;
+  redemption_anchor?: { points: number; discount_amount: string; currency: string };
 }
 
 export interface StoreVisitUpdateIn {
@@ -3497,6 +3504,15 @@ export async function getStoreVisit(
   return response.data;
 }
 
+export async function sendStoreVisitPartnerInvite(visitToken: string): Promise<{ sent: boolean; email: string; expires_in_days: number }> {
+  const response = await http.post<{ sent: boolean; email: string; expires_in_days: number }>(
+    `/api/store-visits/${visitToken}/partner-invite`,
+    {},
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
 export async function getMyPartnerProfile(): Promise<PartnerProfileOut> {
   const response = await http.get<PartnerProfileOut>("/api/partners/me");
   return response.data;
@@ -3506,6 +3522,15 @@ export async function createOrUpdatePartnerProfile(
   data: PartnerProfileCreateIn
 ): Promise<PartnerProfileOut> {
   const response = await http.post<PartnerProfileOut>("/api/partners/me", data);
+  return response.data;
+}
+
+export async function updateIndependentGroomerPartnerProfile(data: {
+  business_name: string;
+  contact_email: string;
+  address?: string;
+}): Promise<PartnerProfileOut> {
+  const response = await http.post<PartnerProfileOut>("/api/partners/me/groomer", data);
   return response.data;
 }
 
@@ -3520,6 +3545,305 @@ export async function claimStoreVisitAsPartner(visitToken: string): Promise<{ ok
 export async function getMyPoints(): Promise<PointsBalanceOut> {
   const response = await http.get<PointsBalanceOut>("/api/rewards/points");
   return response.data;
+}
+
+export interface ReferralProgressItemOut {
+  id: string;
+  kind: "pet_parent" | "pet_service" | "partner_pet_parent" | "partner_service";
+  title: string;
+  status: "pending" | "rewarded" | "expired";
+  reward: string;
+  created_at: string;
+}
+
+export async function getMyReferralProgress(): Promise<{ items: ReferralProgressItemOut[] }> {
+  const response = await http.get<{ items: ReferralProgressItemOut[] }>("/api/promotions/invite/progress");
+  return response.data;
+}
+
+export interface PartnerBoostBalanceOut {
+  balance: number;
+  name: string;
+  unit: string;
+  checkout_enabled: boolean;
+  packs: Array<{ id: number; name: string; credits: number; price: string; currency: string }>;
+  items: Array<{ id: number; event_type: string; credits_delta: number; description: string; created_at: string }>;
+}
+
+export async function getPartnerBoostBalance(): Promise<PartnerBoostBalanceOut> {
+  const response = await http.get<PartnerBoostBalanceOut>("/api/rewards/partner-boost");
+  return response.data;
+}
+
+export async function createPartnerBoostPurchase(packId: number, idempotencyKey: string): Promise<{ purchase_id: number; url?: string; status: string }> {
+  const response = await http.post<{ purchase_id: number; url?: string; status: string }>("/api/rewards/partner-boost/purchases", {
+    pack_id: packId,
+    idempotency_key: idempotencyKey,
+  });
+  return response.data;
+}
+
+export async function getPartnerBoostPurchase(purchaseId: number): Promise<{ id: number; status: string; credits: number; pack_name: string }> {
+  const response = await http.get<{ id: number; status: string; credits: number; pack_name: string }>(`/api/rewards/partner-boost/purchases/${purchaseId}`);
+  return response.data;
+}
+
+export interface PartnerWorkspaceOut {
+  partner: PartnerProfileOut;
+  page: number;
+  page_size: number;
+  total_reports: number;
+  has_more: boolean;
+  customers: Array<{
+    owner_id: number;
+    owner_name: string;
+    owner_email: string;
+    pets: Array<{
+      id: number;
+      name: string;
+      pet_type: string;
+      breed: string;
+      birthday: string | null;
+      gender: string;
+      weight_value: string | null;
+      weight_unit: string;
+      medical_history: null | {
+        current_medications: Record<string, string>;
+        allergies: string[];
+        conditions: string[];
+        surgery_history: string[];
+        care_restrictions: string;
+        shared_at: string | null;
+        medical_visits: Array<{
+          visit_date: string;
+          reason: string;
+          observed_signs: string;
+          clinic_findings: string;
+          treatment: string;
+          follow_up: string;
+        }>;
+      };
+      visits: Array<{
+        id: number;
+        visit_date: string;
+        store_name: string;
+        overall_professional_impression: string;
+        observations: Record<string, unknown>;
+        overall_note: string;
+        handover_note: string;
+        analysis_status: string;
+        analysis_summary: string;
+        photos: Array<{ area: string; url: string; description: string }>;
+      }>;
+    }>;
+  }>;
+}
+
+export interface PetCareSharingOut {
+  pet_id: number;
+  pet_name: string;
+  partners: Array<{
+    partner_id: number;
+    business_name: string;
+    shared: boolean;
+    updated_at: string | null;
+  }>;
+}
+
+export async function getPetCareSharing(petId: number): Promise<PetCareSharingOut> {
+  const response = await http.get<PetCareSharingOut>(`/api/partners/pets/${petId}/care-sharing`);
+  return response.data;
+}
+
+export async function updatePetCareSharing(petId: number, partnerId: number, allowMedicalHistory: boolean): Promise<{ pet_id: number; partner_id: number; shared: boolean; updated_at: string }> {
+  const response = await http.put<{ pet_id: number; partner_id: number; shared: boolean; updated_at: string }>(`/api/partners/pets/${petId}/care-sharing/${partnerId}`, {
+    allow_medical_history: allowMedicalHistory,
+  });
+  return response.data;
+}
+
+export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25): Promise<PartnerWorkspaceOut> {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (search) params.set("search", search);
+  const query = `?${params.toString()}`;
+  const response = await http.get<PartnerWorkspaceOut>(`/api/partners/workspace${query}`);
+  return response.data;
+}
+
+export interface LocalOfferOut {
+  id: number;
+  partner_id: number;
+  partner_name: string;
+  image_url?: string | null;
+  title: string;
+  description: string;
+  category: string;
+  discount_label: string;
+  minimum_spend: string | null;
+  points_cost: number;
+  region: string;
+  pet_types: string[];
+  pet_breeds: string[];
+  pet_sizes: string[];
+  pet_life_stages: string[];
+  claim_limit?: number | null;
+  remaining_claims?: number | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  status: "draft" | "pending_review" | "live" | "paused" | "rejected" | "ended";
+  moderation_note?: string;
+  promoted: boolean;
+  created_at: string;
+  metrics?: { unique_reach: number; claims: number; redemptions: number; boost_credits_spent: number };
+}
+
+export interface OwnerOfferPreferencesOut {
+  preferred_categories: string[];
+}
+
+export interface PartnerOfferCreateIn {
+  title: string;
+  description?: string;
+  category: string;
+  discount_label: string;
+  minimum_spend?: number | null;
+  points_cost: number;
+  region?: string;
+  pet_types?: string[];
+  pet_breeds?: string[];
+  pet_sizes?: string[];
+  pet_life_stages?: string[];
+  claim_limit?: number | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  status: "draft" | "live" | "paused" | "ended";
+  promoted: boolean;
+}
+
+export async function getPartnerOffers(): Promise<{ boost_balance: number; items: LocalOfferOut[] }> {
+  const response = await http.get<{ boost_balance: number; items: LocalOfferOut[] }>("/api/local-offers/partner");
+  return response.data;
+}
+
+export async function createPartnerOffer(data: PartnerOfferCreateIn): Promise<LocalOfferOut> {
+  const response = await http.post<LocalOfferOut>("/api/local-offers/partner", data);
+  return response.data;
+}
+
+export async function uploadPartnerOfferImage(offerId: number, file: File): Promise<LocalOfferOut> {
+  return uploadFileWithProgress<LocalOfferOut>(`/api/local-offers/partner/${offerId}/image`, file);
+}
+
+export async function updatePartnerOffer(offerId: number, data: PartnerOfferCreateIn): Promise<LocalOfferOut> {
+  const response = await http.put<LocalOfferOut>(`/api/local-offers/partner/${offerId}`, data);
+  return response.data;
+}
+
+export async function redeemPartnerOfferCode(code: string): Promise<PartnerOfferClaimOut> {
+  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/partner/claims/${encodeURIComponent(code)}/redeem`, {});
+  return response.data;
+}
+
+export interface PartnerOfferClaimOut {
+  id: number;
+  offer_id: number;
+  pet_id: number | null;
+  offer_title: string;
+  partner_name: string;
+  discount_label: string;
+  minimum_spend: string | null;
+  points_charged: number;
+  claim_code: string;
+  status: "active" | "redeemed" | "expired";
+  claimed_at: string;
+  expires_at: string;
+  redeemed_at: string | null;
+}
+
+export async function getLocalOffers(petType?: string, petId?: number): Promise<{ items: LocalOfferOut[] }> {
+  const params = new URLSearchParams();
+  if (petType) params.set("pet_type", petType.toLowerCase());
+  if (petId) params.set("pet_id", String(petId));
+  const queryString = params.toString();
+  const query = queryString ? `?${queryString}` : "";
+  const response = await http.get<{ items: LocalOfferOut[] }>(`/api/local-offers${query}`);
+  return response.data;
+}
+
+export async function getOwnerOfferPreferences(): Promise<OwnerOfferPreferencesOut> {
+  const response = await http.get<OwnerOfferPreferencesOut>("/api/local-offers/preferences");
+  return response.data;
+}
+
+export async function updateOwnerOfferPreferences(preferredCategories: string[]): Promise<OwnerOfferPreferencesOut> {
+  const response = await http.put<OwnerOfferPreferencesOut>("/api/local-offers/preferences", {
+    preferred_categories: preferredCategories,
+  });
+  return response.data;
+}
+
+export async function recordLocalOfferReach(offerId: number, petId?: number): Promise<{ counted: boolean; charged_credit?: boolean; reason?: string }> {
+  const response = await http.post<{ counted: boolean; charged_credit?: boolean; reason?: string }>(`/api/local-offers/${offerId}/reach`, { pet_id: petId ?? null });
+  return response.data;
+}
+
+export async function claimLocalOffer(offerId: number, petId?: number): Promise<PartnerOfferClaimOut> {
+  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, { pet_id: petId ?? null });
+  return response.data;
+}
+
+export async function getMyOfferClaims(): Promise<{ items: PartnerOfferClaimOut[] }> {
+  const response = await http.get<{ items: PartnerOfferClaimOut[] }>("/api/local-offers/my-claims");
+  return response.data;
+}
+
+export interface MedicalVisitIn {
+  visit_date: string;
+  reason: string;
+  clinic_name?: string;
+  observed_signs?: string;
+  clinic_findings?: string;
+  treatment?: string;
+  follow_up?: string;
+  cost_amount?: number | null;
+  idempotency_key?: string;
+}
+
+export interface MedicalVisitOut extends MedicalVisitIn {
+  id: number;
+  pet_id: number;
+  pet_name: string;
+  summary: string;
+  documents: Array<{ id: number; filename: string; content_type: string; size_bytes: number }>;
+  created_at: string;
+}
+
+export async function createMedicalVisit(petId: number, data: MedicalVisitIn): Promise<MedicalVisitOut> {
+  const response = await http.post<MedicalVisitOut>(`/api/medical/pets/${petId}/visits`, data);
+  return response.data;
+}
+
+export async function getMedicalVisits(petId: number, page = 1): Promise<{ pet_id: number; total: number; page: number; page_size: number; has_more: boolean; items: MedicalVisitOut[] }> {
+  const response = await http.get<{ pet_id: number; total: number; page: number; page_size: number; has_more: boolean; items: MedicalVisitOut[] }>(`/api/medical/pets/${petId}/visits?page=${page}`);
+  return response.data;
+}
+
+export async function uploadMedicalVisitDocument(visitId: number, file: File): Promise<{ id: number; filename: string; content_type: string; size_bytes: number }> {
+  return uploadFileWithProgress(`/api/medical/visits/${visitId}/documents`, file);
+}
+
+export async function downloadMedicalVisitDocument(documentId: number, filename: string): Promise<void> {
+  const response = await http.get<Blob>(`/api/medical/documents/${documentId}`);
+  const url = URL.createObjectURL(response.data);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function deleteMedicalVisitDocument(documentId: number): Promise<void> {
+  await http.delete(`/api/medical/documents/${documentId}`);
 }
 
 /**
@@ -3649,6 +3973,24 @@ export interface StoreCheckInOut {
 
 // ==================== Pet Companion daily care + spending ====================
 
+export async function getCompanionChatCapability(): Promise<{ enabled: boolean }> {
+  const response = await http.get<{ enabled: boolean }>("/api/companion/chat/capability");
+  return response.data;
+}
+
+export async function sendCompanionChat(params: {
+  petId: number;
+  messages: Array<{ role: "user" | "assistant"; content: string }>;
+  externalAiConsent: boolean;
+}): Promise<{ reply: string; saved: false }> {
+  const response = await http.post<{ reply: string; saved: false }>("/api/companion/chat", {
+    pet_id: params.petId,
+    messages: params.messages,
+    external_ai_consent: params.externalAiConsent,
+  });
+  return response.data;
+}
+
 export interface PetDailyLogOut {
   id: number;
   pet_id: number;
@@ -3687,6 +4029,28 @@ export interface PetDailyHistoryOut {
   items: PetDailyLogOut[];
 }
 
+export interface PetCareSummaryOut {
+  id: number;
+  pet_id: number;
+  pet_name: string;
+  start_date: string;
+  end_date: string;
+  summary: string;
+  summary_type: "owner_record_summary";
+  generated_at: string;
+  last_grooming_date: string | null;
+  source_counts: {
+    daily_check_ins: number;
+    medical_visits: number;
+    grooming_visits: number;
+    pet_spending_records: number;
+    appetite_changes: number;
+    stool_changes: number;
+    mood_changes: number;
+    medication_days: number;
+  };
+}
+
 export type PetSpendingCategory =
   | "food"
   | "grooming"
@@ -3711,6 +4075,7 @@ export interface PetSpendCreateIn {
   spend_date: string;
   category: PetSpendingCategory;
   amount: number;
+  idempotency_key?: string;
   pet_id?: number | null;
   merchant?: string;
   description?: string;
@@ -3726,6 +4091,32 @@ export interface PetSpendingSummaryOut {
   }>;
   items: PetSpendOut[];
   has_more: boolean;
+}
+
+export type PetSupplyCategory = "food" | "medication" | "supplies";
+
+export interface PetSupplyItemOut {
+  id: number;
+  pet_id: number | null;
+  pet_name: string | null;
+  name: string;
+  category: PetSupplyCategory;
+  quantity: number | string;
+  unit: string;
+  low_stock_at: number | string;
+  remind_when_low: boolean;
+  is_low: boolean;
+  updated_at: string;
+}
+
+export interface PetSupplyItemIn {
+  name: string;
+  category: PetSupplyCategory;
+  quantity: number;
+  unit: string;
+  low_stock_at: number;
+  pet_id: number | null;
+  remind_when_low: boolean;
 }
 
 export async function getPetDailyLog(petId: number, logDate: string): Promise<PetDailyLogOut | null> {
@@ -3744,6 +4135,25 @@ export async function savePetDailyLog(
   return response.data;
 }
 
+export type PetCareGoalKey = "daily_routine" | "activity" | "feeding" | "coat_care" | "spending" | "vet_follow_up";
+
+export interface PetCareGoalsOut {
+  pet_id: number;
+  goal_keys: PetCareGoalKey[];
+  notes: string;
+  updated_at: string | null;
+}
+
+export async function getPetCareGoals(petId: number): Promise<PetCareGoalsOut> {
+  const response = await http.get<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`);
+  return response.data;
+}
+
+export async function savePetCareGoals(petId: number, data: Pick<PetCareGoalsOut, "goal_keys" | "notes">): Promise<PetCareGoalsOut> {
+  const response = await http.put<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, data);
+  return response.data;
+}
+
 export async function getPetDailyHistory(params: {
   petId: number;
   startDate: string;
@@ -3757,6 +4167,12 @@ export async function getPetDailyHistory(params: {
   const response = await http.get<PetDailyHistoryOut>(
     `/api/companion/pets/${params.petId}/daily/history?${query.toString()}`
   );
+  return response.data;
+}
+
+export async function getPetCareSummary(petId: number, endDate?: string | null): Promise<PetCareSummaryOut> {
+  const query = endDate ? `?end_date=${encodeURIComponent(endDate)}` : "";
+  const response = await http.get<PetCareSummaryOut>(`/api/companion/pets/${petId}/care-summary${query}`);
   return response.data;
 }
 
@@ -3782,7 +4198,53 @@ export async function uploadPetSpendReceipt(spendId: number, file: File): Promis
   );
 }
 
+export async function deletePetSpendReceipt(spendId: number): Promise<void> {
+  await http.delete(`/api/companion/spending/${spendId}/receipt`);
+}
+
+export async function extractPetSpendReceipt(file: File, externalAiConsent: boolean): Promise<{
+  merchant: string;
+  description: string;
+  amount: string | null;
+  currency: string | null;
+  spend_date: string | null;
+  category: PetSpendingCategory;
+}> {
+  if (!externalAiConsent) throw new Error("Confirm receipt photo processing before sending it to AI.");
+  const form = new FormData();
+  form.append("file", file);
+  const response = await http.post<{
+    merchant: string;
+    description: string;
+    amount: string | null;
+    currency: string | null;
+    spend_date: string | null;
+    category: PetSpendingCategory;
+  }>("/api/companion/spending/receipt/extract?external_ai_consent=true", form);
+  return response.data;
+}
+
 export async function deletePetSpend(spendId: number): Promise<{ ok: boolean }> {
   const response = await http.delete<{ ok: boolean }>(`/api/companion/spending/${spendId}`);
+  return response.data;
+}
+
+export async function getPetSupplyItems(): Promise<PetSupplyItemOut[]> {
+  const response = await http.get<{ items: PetSupplyItemOut[] }>("/api/companion/supplies");
+  return response.data.items;
+}
+
+export async function createPetSupplyItem(data: PetSupplyItemIn): Promise<PetSupplyItemOut> {
+  const response = await http.post<PetSupplyItemOut>("/api/companion/supplies", data);
+  return response.data;
+}
+
+export async function updatePetSupplyItem(itemId: number, data: Partial<PetSupplyItemIn>): Promise<PetSupplyItemOut> {
+  const response = await http.patch<PetSupplyItemOut>(`/api/companion/supplies/${itemId}`, data);
+  return response.data;
+}
+
+export async function archivePetSupplyItem(itemId: number): Promise<{ ok: boolean }> {
+  const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}`);
   return response.data;
 }

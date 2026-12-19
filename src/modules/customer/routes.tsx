@@ -11,6 +11,7 @@ import LocalOffers from "@/pages/account/LocalOffers";
 import Orders from "@/pages/account/Orders";
 import CareReports from "@/pages/account/CareReports";
 import PetExpenses from "@/pages/account/PetExpenses";
+import PetSupplies from "@/pages/account/PetSupplies";
 
 export const customerAccountRoutes = [
   {
@@ -32,6 +33,10 @@ export const customerAccountRoutes = [
   {
     path: "expenses",
     element: <PetExpenses />,
+  },
+  {
+    path: "supplies",
+    element: <PetSupplies />,
   },
   {
     path: "rewards",

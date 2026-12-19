@@ -56,6 +56,8 @@ function normalizeEmailForComparison(value: string): string {
 }
 
 export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSuccess?: () => void }) {
+  const partnerInviteCode = new URLSearchParams(window.location.search).get("partner_invite_code")?.trim().toUpperCase();
+  const queryInviteCode = new URLSearchParams(window.location.search).get("invite_code")?.trim().toUpperCase();
   const rememberedEmailRef = useRef<string | null>(null);
   const {
     step,
@@ -122,6 +124,10 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
     reset,
     login,
   } = useAuthStore();
+
+  useEffect(() => {
+    if (queryInviteCode && !partnerInviteCode && !inviteCode) setInviteCode(queryInviteCode);
+  }, [inviteCode, partnerInviteCode, queryInviteCode, setInviteCode]);
 
   // Separate loading state for Google login (since it's async and uses popup)
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -1314,6 +1320,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
         birthday: birthday,
         address: address,
         invite_code: inviteCode || undefined,
+        partner_invite_code: partnerInviteCode || undefined,
         receive_marketing_message: !optOutMarketing,
         password1: password,
         password2: confirmPassword,

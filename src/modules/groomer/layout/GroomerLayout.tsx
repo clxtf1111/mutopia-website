@@ -16,6 +16,7 @@ export default function GroomerLayout() {
     "/groomer/account",
     "/groomer/my-work",
     "/groomer/earnings",
+    "/groomer/promotions",
     "/groomer/menu",
     "/groomer/notifications",
   ]);

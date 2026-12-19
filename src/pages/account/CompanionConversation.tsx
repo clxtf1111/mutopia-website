@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowRight, Camera, Check, ChevronDown, ClipboardList, FileHeart, HeartPulse, Mic, MicOff, Paperclip, Receipt, Scissors, Send, Sparkles, Stethoscope } from "lucide-react";
 import { Link } from "react-router-dom";
-import { createPetSpend, savePetDailyLog, uploadPetSpendReceipt, type PetOut, type PetSpendingCategory } from "@/lib/api";
+import { createMedicalVisit, createPetSpend, extractPetSpendReceipt, getCompanionChatCapability, savePetDailyLog, sendCompanionChat, uploadMedicalVisitDocument, uploadPetSpendReceipt, type PetOut, type PetSpendingCategory } from "@/lib/api";
 
-export type CompanionScenario = "daily" | "spending" | "grooming" | "medical";
+export type CompanionScenario = "daily" | "spending" | "grooming" | "medical" | "chat";
 type AnswerMap = Record<string, string>;
 type Message = { id: number; role: "assistant" | "user"; text: string; files?: string[] };
 type Step = {
@@ -42,6 +42,7 @@ const scenarioItems: { id: CompanionScenario; label: string; icon: typeof HeartP
   { id: "spending", label: "Pet spending", icon: Receipt },
   { id: "grooming", label: "Grooming", icon: Scissors },
   { id: "medical", label: "Medical visit", icon: Stethoscope },
+  { id: "chat", label: "Ask Companion", icon: Sparkles },
 ];
 
 const scenarioNames: Record<CompanionScenario, string> = {
@@ -49,6 +50,7 @@ const scenarioNames: Record<CompanionScenario, string> = {
   spending: "Pet spending",
   grooming: "Grooming",
   medical: "Medical visit",
+  chat: "Ask Companion",
 };
 
 const spendingCategoryMap: Record<string, PetSpendingCategory> = {
@@ -65,12 +67,25 @@ function today() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function createSpendingSubmissionKey() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `spend-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function createMedicalSubmissionKey() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `medical-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 function friendlyDate(value: string) {
   if (!value) return "date not added";
   return new Date(`${value}T12:00:00`).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
 }
 
 function getSteps(scenario: CompanionScenario, petName: string, pets: PetOut[], answers: AnswerMap): Step[] {
+  if (scenario === "chat") return [];
   if (scenario === "daily") {
     const steps: Step[] = [
       { id: "checkinDate", field: "Check-in date", prompt: `Is this check-in for today, or are you remembering another day for ${petName}?`, kind: "date" },
@@ -132,6 +147,7 @@ function flowTestItems(scenario: CompanionScenario) {
     spending: ["Receipt photo or order screenshot (optional)", "What was purchased", "Amount in CAD", "Purchase date", "Category", "Pet or household", "Save to Pet Spending"],
     grooming: ["Choose booking, salon handoff, or past summaries", "Open the matching next action"],
     medical: ["Confirm visit date", "Reason for visit", "Observed signs", "Clinic", "Clinic findings or tests", "Medication or treatment", "Care instructions / follow-up", "Documents or invoice", "Optional cost and other note", "Review the visit summary"],
+    chat: ["Give consent for a private AI chat", "Ask a pet-care question", "Review the assistant's reply"],
   };
   return common[scenario];
 }
@@ -178,6 +194,10 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
   const [pickedDate, setPickedDate] = useState(today());
   const [draft, setDraft] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [receiptConsentOpen, setReceiptConsentOpen] = useState(false);
+  const [receiptOcrApplied, setReceiptOcrApplied] = useState(false);
+  const [receiptCurrency, setReceiptCurrency] = useState<string | null>(null);
+  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
   const [showSummary, setShowSummary] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -185,21 +205,64 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
   const [errorMessage, setErrorMessage] = useState("");
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
+  const [chatAvailable, setChatAvailable] = useState(false);
+  const [chatCapabilityLoading, setChatCapabilityLoading] = useState(false);
+  const [chatConsentChecked, setChatConsentChecked] = useState(false);
+  const [chatConsentAccepted, setChatConsentAccepted] = useState(false);
+  const [isSendingChat, setIsSendingChat] = useState(false);
   const [testGuideOpen, setTestGuideOpen] = useState(false);
   const [resetSequence, setResetSequence] = useState(0);
   const [messageNumber, setMessageNumber] = useState(2);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const speechRef = useRef<SpeechRecognitionLike | null>(null);
+  const spendingSubmissionKeyRef = useRef("");
+  const medicalSubmissionKeyRef = useRef("");
+  const chatRequestIdRef = useRef(0);
   const messageListRef = useRef<HTMLDivElement>(null);
   const steps = useMemo(() => getSteps(scenario, pet.name, pets, answers), [scenario, pet.name, pets, answers]);
   const currentStep = currentStepId ? steps.find((step) => step.id === currentStepId) ?? null : null;
   const scenarioTitle = scenarioNames[scenario];
 
   useEffect(() => {
+    chatRequestIdRef.current += 1;
+    setIsSendingChat(false);
+    if (scenario === "chat") {
+      setAnswers({});
+      setMessages([{ id: 1, role: "assistant", text: `Hi! Ask me anything about ${pet.name}’s everyday care. I can help organize what you notice and suggest a next step.` }]);
+      setCurrentStepId(null);
+      setMessageNumber(2);
+      setDatePickerOpen(false);
+      setPickedDate(today());
+      setDraft("");
+      setReceipt(null);
+      setReceiptConsentOpen(false);
+      setReceiptOcrApplied(false);
+      setReceiptCurrency(null);
+      setMedicalFiles([]);
+      setShowSummary(false);
+      setSaveMessage("");
+      setErrorMessage("");
+      setChatConsentChecked(false);
+      setChatConsentAccepted(false);
+      if (previewMode) {
+        setChatAvailable(false);
+        setChatCapabilityLoading(false);
+        return;
+      }
+      let active = true;
+      setChatCapabilityLoading(true);
+      void getCompanionChatCapability()
+        .then((capability) => { if (active) setChatAvailable(capability.enabled); })
+        .catch(() => { if (active) setChatAvailable(false); })
+        .finally(() => { if (active) setChatCapabilityLoading(false); });
+      return () => { active = false; };
+    }
     const opening = scenario === "daily"
       ? `Hi! I’m here for ${pet.name}’s everyday care. Let’s keep a quick note together.`
       : `Hi! I can help with ${scenarioTitle.toLowerCase()} for ${pet.name}. I’ll ask one thing at a time.`;
     const first = getSteps(scenario, pet.name, pets, {})[0];
+    if (scenario === "spending") spendingSubmissionKeyRef.current = "";
+    if (scenario === "medical") medicalSubmissionKeyRef.current = "";
     setAnswers({});
     setMessages([{ id: 1, role: "assistant", text: opening }, { id: 2, role: "assistant", text: first.prompt }]);
     setCurrentStepId(first.id);
@@ -208,11 +271,15 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
     setPickedDate(today());
     setDraft("");
     setReceipt(null);
+    setReceiptConsentOpen(false);
+    setReceiptOcrApplied(false);
+    setReceiptCurrency(null);
+    setIsReadingReceipt(false);
     setMedicalFiles([]);
     setShowSummary(false);
     setSaveMessage("");
     setErrorMessage("");
-  }, [scenario, pet.id, pet.name, pets, scenarioTitle, resetSequence]);
+  }, [scenario, pet.id, pet.name, pets, scenarioTitle, resetSequence, previewMode]);
 
   useEffect(() => {
     messageListRef.current?.scrollTo({ top: messageListRef.current.scrollHeight, behavior: "smooth" });
@@ -265,8 +332,43 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
     }
   };
 
+  const sendChat = async () => {
+    const content = draft.trim();
+    if (!content || !chatConsentAccepted || !chatAvailable || isSendingChat) return;
+    setDraft("");
+    setErrorMessage("");
+    setIsSendingChat(true);
+    const requestId = ++chatRequestIdRef.current;
+    const userMessageId = Date.now();
+    setMessages((current) => [...current, { id: userMessageId, role: "user", text: content }]);
+    try {
+      const history = [
+        ...messages.filter((message) => message.role === "assistant" || message.role === "user").map((message) => ({ role: message.role, content: message.text })),
+        { role: "user" as const, content },
+      ].slice(-12);
+      const response = await sendCompanionChat({ petId: pet.id, messages: history, externalAiConsent: true });
+      if (chatRequestIdRef.current === requestId) setMessages((current) => [...current, { id: Date.now() + 1, role: "assistant", text: response.reply }]);
+    } catch (error) {
+      if (chatRequestIdRef.current === requestId) setErrorMessage(error instanceof Error ? error.message : "Pet Companion could not reply right now.");
+    } finally {
+      if (chatRequestIdRef.current === requestId) setIsSendingChat(false);
+    }
+  };
+
+  const endChat = () => {
+    chatRequestIdRef.current += 1;
+    speechRef.current?.stop();
+    setListening(false);
+    setDraft("");
+    setErrorMessage("");
+    setChatConsentChecked(false);
+    setChatConsentAccepted(false);
+    setMessages([{ id: Date.now(), role: "assistant", text: `Hi! Ask me anything about ${pet.name}’s everyday care. I can help organize what you notice and suggest a next step.` }]);
+  };
+
   const sendDraft = (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
+    if (scenario === "chat") { void sendChat(); return; }
     if (!draft.trim()) {
       setErrorMessage("Type a reply or tap one of the quick answers.");
       return;
@@ -277,14 +379,61 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
   const handleFileChange = (files: FileList | null) => {
     if (!currentStep || !files?.length) return;
     const selected = Array.from(files);
-    if (currentStep.id === "receipt") setReceipt(selected[0]);
+    if (currentStep.id === "receipt") {
+      setReceipt(selected[0]);
+      setReceiptConsentOpen(true);
+      setReceiptOcrApplied(false);
+      setReceiptCurrency(null);
+      setErrorMessage("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
     if (currentStep.id === "documents") setMedicalFiles(selected);
     const names = selected.map((file) => file.name);
     submitAnswer(`Attached ${names.length === 1 ? names[0] : `${names.length} files`}`, names);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const scanReceiptWithAI = async () => {
+    if (!receipt) return;
+    if (previewMode) {
+      setErrorMessage("Local preview does not send receipt photos to an AI service. Continue manually instead.");
+      return;
+    }
+    setIsReadingReceipt(true);
+    setErrorMessage("");
+    try {
+      // This action follows the adjacent disclosure and is the user's per-photo consent.
+      const extracted = await extractPetSpendReceipt(receipt, true);
+      const categoryLabel = Object.entries(spendingCategoryMap).find(([, value]) => value === extracted.category)?.[0] ?? "Other";
+      setAnswers((current) => ({
+        ...current,
+        purchase: extracted.description,
+        amount: extracted.amount ?? "",
+        spendDate: extracted.spend_date ?? "",
+        category: categoryLabel,
+        merchant: extracted.merchant,
+        spendPet: pet.name,
+      }));
+      setReceiptCurrency(extracted.currency);
+      setReceiptOcrApplied(true);
+      setReceiptConsentOpen(false);
+      setCurrentStepId(null);
+      setShowSummary(true);
+      addMessages([
+        { role: "user", text: `Attached ${receipt.name}`, files: [receipt.name] },
+        { role: "assistant", text: "I’ve read the receipt. Please check the purchase details below and correct anything I misread before saving." },
+      ]);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not read this receipt. You can enter the details yourself.");
+    } finally {
+      setIsReadingReceipt(false);
+    }
+  };
+
   const chooseScenario = (next: CompanionScenario) => {
+    if (next === "spending") spendingSubmissionKeyRef.current = "";
+    if (next === "medical") medicalSubmissionKeyRef.current = "";
     if (next !== scenario) setScenario(next);
     else setResetSequence((current) => current + 1);
   };
@@ -348,6 +497,8 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
   const saveSpend = async () => {
     const amount = Number(answers.amount);
     if (!Number.isFinite(amount) || amount <= 0) { setErrorMessage("I still need the total amount before I can save this expense."); return; }
+    if (!answers.spendDate) { setErrorMessage("Please confirm the purchase date before saving."); return; }
+    if (!answers.category || !spendingCategoryMap[answers.category]) { setErrorMessage("Please choose a spending category before saving."); return; }
     setIsSaving(true); setErrorMessage("");
     if (previewMode) { setSaveMessage("Preview only — this spending record was not saved."); setIsSaving(false); return; }
     const petOption = pets.find((item) => item.name === answers.spendPet);
@@ -356,22 +507,56 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
         spend_date: answers.spendDate || today(),
         category: spendingCategoryMap[answers.category] ?? "other",
         amount,
+        idempotency_key: spendingSubmissionKeyRef.current || (spendingSubmissionKeyRef.current = createSpendingSubmissionKey()),
         pet_id: petOption?.id ?? null,
+        merchant: answers.merchant?.trim() ?? "",
         description: answers.purchase?.trim() || "Receipt attached",
       });
-      setSaveMessage("The spending record was saved.");
       if (receipt) {
         try { await uploadPetSpendReceipt(saved.id, receipt); }
-        catch { setSaveMessage("The spending record was saved, but its receipt photo could not be uploaded."); }
+        catch { setErrorMessage("The spending record was saved, but its receipt photo could not be uploaded. Retry the save to try that photo again."); return; }
       }
+      setSaveMessage("The spending record was saved.");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not save this expense.");
     } finally { setIsSaving(false); }
   };
 
-  const previewMedical = () => {
+  const saveMedical = async () => {
     if (!answers.reason?.trim() && medicalFiles.length === 0) { setErrorMessage("Tell me the reason for the visit or attach a clinic document to make a summary."); return; }
-    setSaveMessage("Visit summary preview ready. Saving to Care History and document analysis are not connected yet.");
+    if (!answers.reason?.trim()) { setErrorMessage("Please add a short reason for the visit so the report can be saved."); return; }
+    const costText = answers.medicalCost?.trim();
+    const cost = costText ? Number(costText) : null;
+    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) { setErrorMessage("Enter a valid visit cost or skip this question."); return; }
+    setIsSaving(true); setErrorMessage("");
+    if (previewMode) { setSaveMessage("Preview only — this medical visit was not saved."); setIsSaving(false); return; }
+    try {
+      const visit = await createMedicalVisit(pet.id, {
+        visit_date: answers.visitDate || today(),
+        reason: answers.reason.trim(),
+        clinic_name: answers.clinic?.trim() ?? "",
+        observed_signs: answers.symptoms?.trim() ?? "",
+        clinic_findings: [answers.findings, answers.medicalExtra].filter(Boolean).join("\n\n").trim(),
+        treatment: answers.medication?.trim() ?? "",
+        follow_up: answers.followUp?.trim() ?? "",
+        cost_amount: cost,
+        idempotency_key: medicalSubmissionKeyRef.current || (medicalSubmissionKeyRef.current = createMedicalSubmissionKey()),
+      });
+      let uploadFailed = false;
+      for (const file of medicalFiles) {
+        const alreadyUploaded = visit.documents.some((document) => document.filename === file.name && document.size_bytes === file.size);
+        if (alreadyUploaded) continue;
+        try { await uploadMedicalVisitDocument(visit.id, file); }
+        catch { uploadFailed = true; }
+      }
+      if (uploadFailed) {
+        setErrorMessage("The visit summary was saved, but one or more documents could not be uploaded. Retry the save to try those files again.");
+      } else {
+        setSaveMessage("The medical visit summary was saved to Care History. Clinic diagnoses and instructions remain attributed to the clinic documents.");
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not save this medical visit.");
+    } finally { setIsSaving(false); }
   };
 
   const groomingDestination = answers.groomingAction === "Book At Your Door Grooming" ? "/booking" : answers.groomingAction === "I’m at a salon now" ? "/grooming/store-qr" : previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history";
@@ -393,22 +578,26 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
           {showSummary && <div className="ml-10 max-w-[92%] rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:max-w-[82%]">
             <p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><FileHeart className="size-4" aria-hidden="true" />{scenario === "medical" ? "Medical visit draft" : scenario === "daily" ? "Today’s care note" : scenario === "spending" ? "Spending note" : "Next step"}</p>
             {scenario === "grooming" ? <><p className="text-sm leading-6 text-[#526B57]">{answers.groomingAction}</p>{previewMode ? answers.groomingAction === "See past grooming summaries" ? <Link to={groomingDestination} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">Open Care History<ArrowRight className="size-4" aria-hidden="true" /></Link> : <button type="button" onClick={() => setSaveMessage("Sample action only — booking and QR-code services are not connected to this preview.")} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">{answers.groomingAction === "I’m at a salon now" ? "Open salon QR code" : "Continue"}<ArrowRight className="size-4" aria-hidden="true" /></button> : <Link to={groomingDestination} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">{answers.groomingAction === "I’m at a salon now" ? "Open salon QR code" : answers.groomingAction === "See past grooming summaries" ? "Open Care History" : "Continue"}<ArrowRight className="size-4" aria-hidden="true" /></Link>}{saveMessage && <p role="status" className="mt-3 text-xs text-[#416B4A]">{saveMessage}</p>}</> : <>
-              <p className="mb-3 text-sm font-bold text-[#315B42]">{pet.name} · {friendlyDate(answers.checkinDate || answers.spendDate || answers.visitDate || today())}</p>
-              <dl className="space-y-2">{completedAnswers.filter(([key]) => !["checkinDate", "spendDate", "visitDate", "receipt", "documents", "spendPet"].includes(key)).map(([key, value]) => <div key={key} className="grid gap-1 border-t border-[#EEF3EE] pt-2 sm:grid-cols-[130px_1fr]"><dt className="text-xs font-semibold capitalize text-[#708173]">{key.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}</dt><dd className="whitespace-pre-wrap text-sm text-[#526B57]">{value}</dd></div>)}</dl>
+              <p className="mb-3 text-sm font-bold text-[#315B42]">{pet.name} · {scenario === "spending" && receiptOcrApplied && !answers.spendDate ? "Date needs confirmation" : friendlyDate(answers.checkinDate || answers.spendDate || answers.visitDate || today())}</p>
+              {scenario === "spending" && receiptOcrApplied ? <section className="space-y-3 rounded-xl bg-[#F7FBF7] p-3" aria-label="Confirm receipt details"><p className="text-xs leading-5 text-[#58715D]">Check the values read from your receipt before saving. Mutopia has not saved these details yet.</p>{receiptCurrency && receiptCurrency !== "CAD" && <p className="rounded-lg bg-[#FFF6E5] px-3 py-2 text-xs leading-5 text-[#805F20]">The receipt shows {receiptCurrency}. Enter the final amount in CAD after conversion.</p>}<div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">Merchant<input value={answers.merchant ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, merchant: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Total in CAD<input type="number" min="0.01" step="0.01" value={answers.amount ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, amount: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Purchase date<input type="date" max={today()} value={answers.spendDate ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, spendDate: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Category<select value={answers.category ?? "Other"} onChange={(event) => setAnswers((current) => ({ ...current, category: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]">{Object.keys(spendingCategoryMap).map((category) => <option key={category} value={category}>{category}</option>)}</select></label><label className="block text-xs font-semibold text-[#58715D]">Pet (optional)<select value={answers.spendPet ?? pet.name} onChange={(event) => setAnswers((current) => ({ ...current, spendPet: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]"><option value="Household / multiple pets">Household / multiple pets</option>{pets.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label></div><label className="block text-xs font-semibold text-[#58715D]">Items or purchase details<textarea rows={2} value={answers.purchase ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, purchase: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label></section> : <dl className="space-y-2">{completedAnswers.filter(([key]) => !["checkinDate", "spendDate", "visitDate", "receipt", "documents", "spendPet"].includes(key)).map(([key, value]) => <div key={key} className="grid gap-1 border-t border-[#EEF3EE] pt-2 sm:grid-cols-[130px_1fr]"><dt className="text-xs font-semibold capitalize text-[#708173]">{key.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}</dt><dd className="whitespace-pre-wrap text-sm text-[#526B57]">{value}</dd></div>)}</dl>}
               {(receipt || medicalFiles.length > 0) && <p className="mt-3 flex items-center gap-1.5 text-xs text-[#58715D]"><Paperclip className="size-3.5" aria-hidden="true" />{[receipt?.name, ...medicalFiles.map((file) => file.name)].filter(Boolean).join(" · ")}</p>}
               {scenario === "medical" && <p className="mt-3 rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs leading-5 text-[#58715D]">This is your note of what happened. Clinic diagnoses and instructions stay attributed to the veterinarian’s source documents.</p>}
               {saveMessage && <p role="status" className="mt-3 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs leading-5 text-[#416B4A]">{saveMessage}</p>}
               {errorMessage && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#9B4E35]">{errorMessage}</p>}
-              {!saveMessage && <div className="mt-4 flex flex-wrap items-center gap-2">{scenario === "daily" && <button type="button" onClick={() => void saveDaily()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save check-in"}<ArrowRight className="size-4" aria-hidden="true" /></button>}{scenario === "spending" && <button type="button" onClick={() => void saveSpend()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save spending record"}<ArrowRight className="size-4" aria-hidden="true" /></button>}{scenario === "medical" && <button type="button" onClick={previewMedical} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">Preview visit summary<ArrowRight className="size-4" aria-hidden="true" /></button>}<button type="button" onClick={() => chooseScenario(scenario)} className="rounded-lg border border-[#CFE0D0] px-3 py-2.5 text-sm font-semibold text-[#3F7652]">Start again</button><Link to={careHistoryDestination} className="ml-auto text-xs font-semibold text-[#3F7652]">Care History</Link></div>}
+              {!saveMessage && <div className="mt-4 flex flex-wrap items-center gap-2">{scenario === "daily" && <button type="button" onClick={() => void saveDaily()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save check-in"}<ArrowRight className="size-4" aria-hidden="true" /></button>}{scenario === "spending" && <button type="button" onClick={() => void saveSpend()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save spending record"}<ArrowRight className="size-4" aria-hidden="true" /></button>}{scenario === "medical" && <button type="button" onClick={() => void saveMedical()} disabled={isSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Saving…" : "Save medical visit summary"}<ArrowRight className="size-4" aria-hidden="true" /></button>}<button type="button" onClick={() => chooseScenario(scenario)} className="rounded-lg border border-[#CFE0D0] px-3 py-2.5 text-sm font-semibold text-[#3F7652]">Start again</button><Link to={careHistoryDestination} className="ml-auto text-xs font-semibold text-[#3F7652]">Care History</Link></div>}
             </>}
           </div>}
         </div>
 
-        {currentStep && <div className="border-t border-[#E8F0E8] bg-white px-3 py-3 sm:px-4">
+        {scenario === "chat" && <div className="border-t border-[#E8F0E8] bg-white px-3 py-3 sm:px-4">
+          {chatCapabilityLoading ? <p className="rounded-xl bg-[#F7FBF7] p-3 text-xs text-[#718174]">Checking whether AI chat is available…</p> : !chatAvailable ? <div className="rounded-xl bg-[#F7FBF7] p-3"><p className="text-sm font-semibold text-[#315B42]">AI chat isn’t enabled in this environment.</p><p className="mt-1 text-xs leading-5 text-[#718174]">You can still use the Daily check-in, Pet spending, Grooming and Medical visit guided conversations.</p></div> : !chatConsentAccepted ? <div className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3"><p className="text-xs leading-5 text-[#58715D]">Your messages and {pet.name}’s name, pet type and breed will be sent to Mutopia’s configured AI service to answer. Care history, medical records, photos and spending records are not attached automatically. Mutopia does not save this chat as a care record. Don’t include passwords or payment details. Pet Companion can help organize care, but it is not a veterinarian.</p><label className="mt-3 flex items-start gap-2 text-xs leading-5 text-[#526B57]"><input type="checkbox" checked={chatConsentChecked} onChange={(event) => setChatConsentChecked(event.target.checked)} className="mt-0.5" />I understand and agree to send this conversation and the listed basic pet details to the configured AI service.</label><button type="button" disabled={!chatConsentChecked} onClick={() => setChatConsentAccepted(true)} className="mt-3 rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Start AI chat</button></div> : <><div className="mb-2 flex flex-wrap items-center gap-2">{["What should I record today?", "When might grooming be due?", "Help me prepare a vet question"].map((prompt) => <button key={prompt} type="button" onClick={() => setDraft(prompt)} className="rounded-full border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-1.5 text-[11px] font-semibold text-[#3F7652]">{prompt}</button>)}<button type="button" onClick={endChat} className="ml-auto text-xs font-semibold text-[#718174]">End chat</button></div><form onSubmit={(event) => { event.preventDefault(); void sendChat(); }} className="flex items-end gap-2 rounded-2xl border border-[#D8E8D9] bg-white p-2 focus-within:border-[#77A581] focus-within:ring-2 focus-within:ring-[#77A581]/15"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} placeholder="Ask about your pet’s care…" className="max-h-28 min-h-10 flex-1 resize-y border-0 bg-transparent px-2 py-2 text-sm leading-5 text-[#3D5142] outline-none placeholder:text-[#94A295]" aria-label="Message Pet Companion" /><button type="button" onClick={() => { if (listening) { speechRef.current?.stop(); setListening(false); } else startVoice(); }} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening} className={`flex size-10 shrink-0 items-center justify-center rounded-full ${listening ? "bg-[#DCEEDD] text-[#315B42]" : "bg-[#F2F8F2] text-[#3F7652]"}`}>{listening ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}</button><button type="submit" disabled={isSendingChat || !draft.trim()} aria-label="Send message" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#3F7652] text-white hover:bg-[#315F42] disabled:opacity-50">{isSendingChat ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Send className="size-4" aria-hidden="true" />}</button></form>{isSendingChat && <p role="status" className="mt-2 text-xs text-[#64866A]">Pet Companion is replying…</p>}{(voiceNotice || errorMessage) && <p role={errorMessage ? "alert" : "status"} className={`mt-2 text-xs ${errorMessage ? "text-[#9B4E35]" : "text-[#64866A]"}`}>{errorMessage || voiceNotice}</p>}<p className="mt-2 px-1 text-[10px] text-[#8B978C]">Messages aren’t saved to Care History. Shift + Enter for a new line.</p></>}
+        </div>}
+
+        {currentStep && scenario !== "chat" && <div className="border-t border-[#E8F0E8] bg-white px-3 py-3 sm:px-4">
           {currentStep.options?.length ? <div className="mb-2 flex flex-wrap gap-2" aria-label="Quick replies">{currentStep.options.map((option) => <button key={option} type="button" onClick={() => submitAnswer(option)} className="rounded-full border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-1.5 text-xs font-semibold text-[#3F7652] hover:bg-[#EEF6EE]">{option}</button>)}{currentStep.optional && <button type="button" onClick={() => submitAnswer("Skip")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-medium text-[#738175]">Skip</button>}</div> : null}
           {currentStep.kind === "date" && datePickerOpen ? <div className="mb-2 flex flex-wrap items-end gap-2"><label className="text-xs font-semibold text-[#58715D]">Date<input type="date" max={today()} value={pickedDate} onChange={(event) => setPickedDate(event.target.value)} className="mt-1 block rounded-lg border border-[#D8E8D9] px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><button type="button" onClick={() => submitAnswer(pickedDate)} className="rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white">Use this date</button></div> : null}
           {currentStep.kind === "date" && !datePickerOpen && <div className="mb-2 flex gap-2"><button type="button" onClick={() => submitAnswer("Today")} className="rounded-full border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-1.5 text-xs font-semibold text-[#3F7652]">Today</button><button type="button" onClick={() => submitAnswer("Another date")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-semibold text-[#647565]">Another date…</button></div>}
-          {currentStep.kind === "upload" && <div className="mb-2 flex items-center gap-2"><input ref={fileInputRef} type="file" accept={currentStep.accept} multiple={currentStep.multiple} capture={currentStep.id === "receipt" ? "environment" : undefined} className="sr-only" onChange={(event) => handleFileChange(event.target.files)} aria-label={currentStep.id === "receipt" ? "Attach a receipt photo" : "Attach clinic documents"} /><button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-2 text-xs font-semibold text-[#3F7652]"><Camera className="size-4" aria-hidden="true" />{currentStep.placeholder}</button>{currentStep.optional && <button type="button" onClick={() => submitAnswer("Skip")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-medium text-[#738175]">Skip for now</button>}</div>}
+          {currentStep.kind === "upload" && <div className="mb-2 space-y-2"><div className="flex items-center gap-2"><input ref={fileInputRef} type="file" accept={currentStep.accept} multiple={currentStep.multiple} capture={currentStep.id === "receipt" ? "environment" : undefined} className="sr-only" onChange={(event) => handleFileChange(event.target.files)} aria-label={currentStep.id === "receipt" ? "Attach a receipt photo" : "Attach clinic documents"} /><button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-2 text-xs font-semibold text-[#3F7652]"><Camera className="size-4" aria-hidden="true" />{receipt && currentStep.id === "receipt" ? "Choose a different receipt" : currentStep.placeholder}</button>{currentStep.optional && !receipt && <button type="button" onClick={() => submitAnswer("Skip")} className="rounded-full border border-[#E2EAE2] px-3 py-1.5 text-xs font-medium text-[#738175]">Skip for now</button>}</div>{currentStep.id === "receipt" && receiptConsentOpen && receipt && <div className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3"><p className="text-xs font-semibold text-[#315B42]">{receipt.name}</p><p className="mt-2 text-xs leading-5 text-[#66796A]">If you choose AI reading, this receipt photo will be sent to Mutopia’s configured AI service to identify the merchant, total, date and items. Review the extracted details before anything is saved. You can continue manually without sending it.</p>{previewMode && <p className="mt-2 text-xs text-[#805F20]">Local preview does not send photos to AI.</p>}{errorMessage && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{errorMessage}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={previewMode || isReadingReceipt} onClick={() => void scanReceiptWithAI()} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:opacity-60">{isReadingReceipt ? "Reading receipt…" : "Send photo for AI reading"}</button><button type="button" disabled={isReadingReceipt} onClick={() => { setReceiptConsentOpen(false); submitAnswer(`Attached ${receipt.name}`, [receipt.name]); }} className="rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-semibold text-[#3F7652] disabled:opacity-60">Continue manually</button></div></div>}</div>}
           {currentStep.kind !== "date" && currentStep.kind !== "upload" && <form onSubmit={sendDraft} className="flex items-end gap-2 rounded-2xl border border-[#D8E8D9] bg-white p-2 focus-within:border-[#77A581] focus-within:ring-2 focus-within:ring-[#77A581]/15"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} placeholder={currentStep.placeholder ?? (currentStep.kind === "number" ? "Type an amount…" : "Reply to your companion…")} className="max-h-28 min-h-10 flex-1 resize-y border-0 bg-transparent px-2 py-2 text-sm leading-5 text-[#3D5142] outline-none placeholder:text-[#94A295]" aria-label={`Your reply to ${currentStep.field}`} /><button type="button" onClick={() => { if (listening) { speechRef.current?.stop(); setListening(false); } else startVoice(); }} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening} className={`flex size-10 shrink-0 items-center justify-center rounded-full ${listening ? "bg-[#DCEEDD] text-[#315B42]" : "bg-[#F2F8F2] text-[#3F7652]"}`}>{listening ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}</button><button type="submit" aria-label="Send reply" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#3F7652] text-white hover:bg-[#315F42]"><Send className="size-4" aria-hidden="true" /></button></form>}
           {currentStep.optional && currentStep.kind !== "upload" && <button type="button" onClick={() => submitAnswer("Skip")} className="mt-2 px-2 text-xs font-medium text-[#738175]">Skip this question</button>}
           {(voiceNotice || errorMessage) && <p role={errorMessage ? "alert" : "status"} className={`mt-2 text-xs ${errorMessage ? "text-[#9B4E35]" : "text-[#64866A]"}`}>{errorMessage || voiceNotice}</p>}

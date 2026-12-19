@@ -7,6 +7,7 @@ export interface PreviewPartnerOffer {
   kind: PreviewPartnerOfferKind;
   title: string;
   discount: string;
+  pointsCost?: number | null;
   description: string;
   audience: string;
   region: string;
@@ -30,6 +31,7 @@ export function readPreviewPartnerOffers(): PreviewPartnerOffer[] {
       && typeof item.businessName === "string"
       && typeof item.title === "string"
       && typeof item.discount === "string"
+      && (item.pointsCost === undefined || item.pointsCost === null || (typeof item.pointsCost === "number" && Number.isInteger(item.pointsCost) && item.pointsCost > 0))
       && typeof item.description === "string"
       && typeof item.region === "string"
       && typeof item.status === "string"
