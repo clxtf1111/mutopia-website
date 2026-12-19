@@ -22,6 +22,7 @@ import {
   type BookingDetailOut,
   type TimeSlotIn,
 } from "@/lib/api";
+import { getCouponType, getGeneralCouponCategory } from "@/lib/couponUtils";
 import { normalizeCanadianPostalCode } from "@/lib/postalCode";
 import { isNewMembershipPurchase } from "@/lib/pricing";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -118,6 +119,7 @@ interface BookingState {
   coupons: CouponOut[];
   isLoadingCoupons: boolean;
   selectedCouponIds: number[]; // Array of selected coupon IDs
+  hasHandledNonCashCouponDefaults: boolean;
 
   // Step 4: Membership and discount options
   useMembership: boolean; // Maps to open_membership in API
@@ -188,6 +190,7 @@ interface BookingState {
   setUseMembership: (value: boolean) => void;
   setMembershipPlanId: (id: number | null) => void;
   setUseMembershipDiscount: (value: boolean) => void;
+  declineMembershipDiscount: () => void;
   setUseCashCoupon: (value: boolean) => void;
   setCouponType: (type: "cash" | "invite" | null) => void;
   setServiceId: (id: number | null) => void;
@@ -200,6 +203,13 @@ interface BookingState {
   clearEditingBooking: () => void;
   reset: () => void;
   hasUnsavedChanges: () => boolean;
+}
+
+function withoutCashCoupons(selectedIds: number[], coupons: CouponOut[]): number[] {
+  const cashCouponIds = new Set(coupons
+    .filter((coupon) => getCouponType(coupon) === "general" && getGeneralCouponCategory(coupon) === "cash")
+    .map((coupon) => coupon.id));
+  return selectedIds.filter((id) => id > 0 && !cashCouponIds.has(id));
 }
 
 function getStringValue(record: Record<string, unknown>, keys: string[], fallback = ""): string {
@@ -332,6 +342,7 @@ const initialState = {
   coupons: [] as CouponOut[],
   isLoadingCoupons: false,
   selectedCouponIds: [] as number[],
+  hasHandledNonCashCouponDefaults: false,
   useMembership: false,
   membershipPlanId: null as number | null,
   useMembershipDiscount: true,
@@ -894,7 +905,14 @@ export const useBookingStore = create<BookingState>((set) => ({
       const coupons = Array.from(mergedMap.values());
       console.log("Loaded coupons by category:", coupons);
       if (useAuthStore.getState().userInfo?.id === userId) {
-        set({ coupons, isLoadingCoupons: false });
+        set((booking) => ({
+          coupons,
+          isLoadingCoupons: false,
+          // An edited booking can hold coupon IDs before its coupon list arrives.
+          selectedCouponIds: booking.editingBookingId !== null && !booking.useCashCoupon
+            ? withoutCashCoupons(booking.selectedCouponIds, coupons)
+            : booking.selectedCouponIds,
+        }));
       }
     } catch (error) {
       console.error("Failed to load coupons:", error);
@@ -922,7 +940,22 @@ export const useBookingStore = create<BookingState>((set) => ({
 
   setUseMembership: (value) => set({ useMembership: value }),
   setUseMembershipDiscount: (value) => set({ useMembershipDiscount: value }),
-  setUseCashCoupon: (value) => set({ useCashCoupon: value }),
+  declineMembershipDiscount: () => set((state) => ({
+    useMembership: false,
+    membershipPlanId: state.useMembership ? null : state.membershipPlanId,
+    useMembershipDiscount: false,
+    useCashCoupon: false,
+    selectedCouponIds: [],
+    hasHandledNonCashCouponDefaults: true,
+  })),
+  setUseCashCoupon: (value) => set((state) => {
+    if (value) return { useCashCoupon: true };
+
+    return {
+      useCashCoupon: false,
+      selectedCouponIds: withoutCashCoupons(state.selectedCouponIds, state.coupons),
+    };
+  }),
   setCouponType: (type) => {
     set({ couponType: type, useCashCoupon: type !== null });
   },
@@ -999,6 +1032,12 @@ export const useBookingStore = create<BookingState>((set) => ({
 
 useAuthStore.subscribe((state, previous) => {
   if (previous.userInfo && state.userInfo?.id !== previous.userInfo.id) {
-    useBookingStore.setState({ userInfo: null, coupons: [], selectedCouponIds: [], isLoadingCoupons: false });
+    useBookingStore.setState((booking) => ({
+      userInfo: null,
+      coupons: [],
+      selectedCouponIds: [],
+      isLoadingCoupons: false,
+      hasHandledNonCashCouponDefaults: !booking.useMembershipDiscount && booking.hasHandledNonCashCouponDefaults,
+    }));
   }
 });

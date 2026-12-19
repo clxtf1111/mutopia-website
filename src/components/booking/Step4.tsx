@@ -19,6 +19,7 @@ export function Step4() {
     membershipPlans,
     isLoadingMembershipPlans,
     loadMembershipPlans,
+    useMembership,
     useMembershipDiscount,
     useCashCoupon,
     coupons,
@@ -27,6 +28,7 @@ export function Step4() {
     setUseMembership,
     setMembershipPlanId,
     setUseMembershipDiscount,
+    declineMembershipDiscount,
     setUseCashCoupon,
     previousStep,
     nextStep,
@@ -61,7 +63,7 @@ export function Step4() {
     if (isMember) void loadCoupons();
   }, [isMember, loadCoupons]);
 
-  const hasDeclinedMembership = !useMembershipDiscount && !useCashCoupon;
+  const hasDeclinedMembership = !useMembership && !useMembershipDiscount && !useCashCoupon;
   const hasMembershipBenefit = isMember || !hasDeclinedMembership;
 
   const [isPackageExpanded, setIsPackageExpanded] = useState(false);
@@ -187,14 +189,11 @@ export function Step4() {
   const finalTotal = displayPrice.preGstTotal;
 
   const handleMembershipDiscountChange = (checked: boolean) => {
-    setUseMembershipDiscount(checked);
-    if (!checked && !isMember) {
-      setUseCashCoupon(false);
+    if (checked) {
+      setUseMembershipDiscount(true);
+    } else {
+      declineMembershipDiscount();
     }
-  };
-
-  const handleCashCouponChange = (checked: boolean) => {
-    setUseCashCoupon(checked);
   };
 
   // Calculate savings
@@ -212,12 +211,6 @@ export function Step4() {
       }
     }
     nextStep();
-  };
-
-  const handleNoThanks = () => {
-    setUseMembership(false);
-    setUseMembershipDiscount(false);
-    setUseCashCoupon(false);
   };
 
   // Convert membership plan benefits to FeatureItem format
@@ -543,7 +536,7 @@ export function Step4() {
               <div className="flex items-start justify-between relative shrink-0 w-full">
                 <Checkbox
                   checked={previewMembershipCoupon}
-                  onCheckedChange={handleCashCouponChange}
+                  onCheckedChange={setUseCashCoupon}
                   disabled={!canUseCashCoupon}
                   label={cashCouponLabel}
                   containerClassName="relative shrink-0"
@@ -611,7 +604,7 @@ export function Step4() {
           {!isMember && !hasDeclinedMembership && (
             <TertiaryButton
               variant="orange"
-              onClick={handleNoThanks}
+              onClick={declineMembershipDiscount}
               className="h-[36px] rounded-[12px] w-full"
               fontSize={12}
               borderWidth={1}
@@ -946,7 +939,7 @@ export function Step4() {
                 <div className="flex items-start justify-between relative shrink-0 w-full">
                   <Checkbox
                     checked={previewMembershipCoupon}
-                    onCheckedChange={handleCashCouponChange}
+                    onCheckedChange={setUseCashCoupon}
                     disabled={!canUseCashCoupon}
                     label={cashCouponLabel}
                     containerClassName="relative shrink-0"
@@ -1017,7 +1010,7 @@ export function Step4() {
         {!isMember && !hasDeclinedMembership && (
           <TertiaryButton
             variant="orange"
-            onClick={handleNoThanks}
+            onClick={declineMembershipDiscount}
             className="h-[36px] rounded-[12px]"
             fontSize={12}
             borderWidth={1}

@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import Booking from "./Booking";
 import { useAuthStore } from "@/components/auth/authStore";
+import { useAccountStore } from "@/components/account/accountStore";
 import { useBookingStore } from "@/components/booking/bookingStore";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -92,5 +93,118 @@ describe("Booking step 1 validation", () => {
     expect(proceedButton).toBeEnabled();
     fireEvent.click(agreement);
     expect(proceedButton).toBeDisabled();
+  });
+});
+
+describe("Booking checkout coupon selection", () => {
+  afterEach(() => {
+    useBookingStore.setState(useBookingStore.getInitialState());
+    useAccountStore.setState(useAccountStore.getInitialState());
+  });
+
+  it.each([
+    { isMember: true, firstVisit: true },
+    { isMember: true, firstVisit: false },
+    { isMember: false, firstVisit: true },
+    { isMember: false, firstVisit: false },
+  ])("preserves coupon opt-outs (existing member: $isMember, first checkout visit: $firstVisit)", ({ isMember, firstVisit }) => {
+    const plan = {
+      id: 1, name: "Premium Plus", description: "", benefits: [], fee: 99,
+      discount_rate: "0.90", coupon_count: 6, coupon_amount: 5,
+      duration_days: 365, coupon_valid_days: 365,
+    };
+    const cashCoupon = {
+      id: 2, template_id: 1, type: "membership_gift", category: "gift",
+      apply_scope: "any", status: "active", amount: 5, expires_at: "2099-01-01",
+    } as const;
+    const specialCoupon = { ...cashCoupon, id: 3, type: "birthday", category: "birthday" };
+    const hasRealCashCoupon = isMember || firstVisit;
+    const earlierCashCredit = { ...cashCoupon, id: 4, type: "invitee_gift", amount: 10, expires_at: "2098-01-01" };
+    const noRequest = vi.fn().mockResolvedValue(undefined);
+    useAccountStore.setState({
+      membershipInfo: isMember ? { is_member: true, discount_rate: "0.90", gift_coupons_remaining: 1 } : null,
+    });
+    useBookingStore.setState({
+      ...useBookingStore.getInitialState(),
+      currentStep: 4,
+      membershipPlans: [plan],
+      coupons: [
+        specialCoupon,
+        ...(hasRealCashCoupon ? [cashCoupon] : []),
+        ...(isMember ? [earlierCashCredit] : []),
+      ],
+      selectedTimeSlots: [{ date: "2027-01-15", slot: "afternoon" }],
+      loadServices: noRequest,
+      loadMembershipPlans: noRequest,
+      loadAddOns: noRequest,
+      loadCoupons: noRequest,
+    });
+
+    render(<MemoryRouter><Booking /></MemoryRouter>);
+    const clickButton = (name: RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]);
+    const cashCheckbox = () => screen.getByRole("checkbox", { name: /Cash credit/i });
+    const specialCheckbox = () => screen.getByRole("checkbox", { name: /Special gift/i });
+    const discountCheckbox = () => screen.getAllByRole("checkbox", { name: /membership 10% off/i })[0];
+
+    if (!firstVisit) {
+      clickButton(/^Continue/);
+      clickButton(/^Continue/);
+      expect(cashCheckbox()).toBeChecked();
+      expect(specialCheckbox()).toBeChecked();
+
+      fireEvent.click(cashCheckbox());
+      fireEvent.click(specialCheckbox());
+      clickButton(/^Back$/);
+      clickButton(/^Continue/);
+      expect(cashCheckbox()).not.toBeChecked();
+      expect(specialCheckbox()).not.toBeChecked();
+
+      fireEvent.click(cashCheckbox());
+      if (isMember) expect(useBookingStore.getState().selectedCouponIds).toEqual([cashCoupon.id]);
+      fireEvent.click(specialCheckbox());
+      clickButton(/^Back$/);
+      clickButton(/^Back$/);
+    }
+    fireEvent.click(discountCheckbox());
+    expect(screen.getAllByRole("checkbox", { name: /Cash coupon/i })[0]).not.toBeChecked();
+
+    clickButton(/^Continue/);
+    clickButton(/^Continue/);
+    if (hasRealCashCoupon) expect(cashCheckbox()).not.toBeChecked();
+    else expect(screen.queryByRole("checkbox", { name: /Cash credit/i })).not.toBeInTheDocument();
+    expect(specialCheckbox()).not.toBeChecked();
+    expect(useBookingStore.getState().getBookingSubmitPayload()).toMatchObject({
+      use_membership_discount: false,
+      use_gift_coupon: false,
+      use_birthday_coupon: false,
+      selected_coupon_ids: [],
+      open_membership: false,
+      membership_plan_id: null,
+    });
+
+    if (!isMember && hasRealCashCoupon) {
+      fireEvent.click(cashCheckbox());
+      clickButton(/^Back$/);
+      clickButton(/^Back$/);
+      clickButton(/^Continue without membership$/);
+      clickButton(/^Continue/);
+      expect(cashCheckbox()).toBeChecked();
+      expect(useBookingStore.getState().getBookingSubmitPayload()).toMatchObject({
+        open_membership: false,
+        selected_coupon_ids: [cashCoupon.id],
+      });
+
+      fireEvent.click(cashCheckbox());
+      clickButton(/^Add membership$/i);
+      clickButton(/^Back$/);
+      clickButton(/^Back$/);
+      clickButton(/^Continue with membership$/);
+      clickButton(/^Continue/);
+      expect(useBookingStore.getState().getBookingSubmitPayload()).toMatchObject({
+        open_membership: true,
+        use_membership_discount: false,
+        selected_coupon_ids: [],
+      });
+    }
   });
 });
