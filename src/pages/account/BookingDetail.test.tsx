@@ -493,7 +493,7 @@ describe("BookingDetail", () => {
     expect(getCancelQuote).toHaveBeenCalledWith(128);
     expect(await screen.findByText("Groomer is on the way")).toBeInTheDocument();
     expect(screen.getByText("Rule for cancellation")).toBeInTheDocument();
-    expect(screen.getByText("You will be charged 40% of the total invoice.")).toBeInTheDocument();
+    expect(screen.getByText("You will be charged 40% of the booking service total.")).toBeInTheDocument();
     expect(screen.getByText("Reason for cancellation")).toBeInTheDocument();
   });
 
@@ -825,24 +825,27 @@ describe("BookingDetail", () => {
     expect(createTipSession).toHaveBeenCalledWith(127, "0.00");
   });
 
-  it("shows only paid and succeeded payments in the receipt", async () => {
+  it("shows separate service and membership refund amounts in the receipt", async () => {
     renderBookingDetail(makeCompletedBooking({
-      payments: [
-        { id: 1, kind: "deposit", amount: "20.00", currency: "usd", status: "paid" },
-        { id: 2, kind: "final", amount: "85.00", currency: "usd", status: "succeeded" },
-        { id: 3, kind: "tip", amount: "12.60", currency: "usd", status: "expired" },
-        { id: 4, kind: "tip", amount: "12.60", currency: "usd", status: "open" },
-        { id: 5, kind: "tip", amount: "12.60", currency: "usd", status: "paid" },
-      ],
+      receipt: {
+        number: "MUTOP-2026-0127", pet_name: "Hugui", groomer_name: "Laura", scheduled: "May 24, 2026",
+        has_refund: true, refund_reason: "Canceled", gst_label: "GST (5%)", gst_number: "123", methods: [],
+        groups: [{
+          id: 1, kind: "deposit", created_at: "May 23, 2026", subtotal: "130.00", gst: "6.50", total: "136.50",
+          items: [{ label: "Full grooming", amount: "100.00" }, { label: "Membership fee", amount: "30.00" }],
+          refunds: [{
+            id: 2, status: "paid", reason: "Canceled", created_at: "May 24, 2026", subtotal: "100.00", gst: "5.00", total: "105.00",
+            items: [{ label: "Service refund", amount: "70.00" }, { label: "Membership refund", amount: "30.00" }],
+          }],
+        }],
+      },
     }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
 
-    expect(screen.getByText("Deposit · paid")).toBeInTheDocument();
-    expect(screen.getByText("Final · succeeded")).toBeInTheDocument();
-    expect(screen.getByText("Tip · paid")).toBeInTheDocument();
-    expect(screen.queryByText("Tip · expired")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tip · open")).not.toBeInTheDocument();
+    expect(screen.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
+    expect(screen.getByText("Membership refund").parentElement).toHaveTextContent("-$30.00");
+    expect(screen.getByText("Refund total").parentElement).toHaveTextContent("-$105.00");
   });
 
   it("shows a review card for a completed reviewed booking", async () => {

@@ -570,7 +570,7 @@ export interface BookingReceiptOut {
     gst: string;
     total: string;
     created_at: string;
-    refunds: Array<{ id: number; status: "paid" | "pending"; reason: string; subtotal: string; gst: string; total: string; created_at: string }>;
+    refunds: Array<{ id: number; status: "paid" | "pending"; reason: string; items?: Array<{ label: string; amount: string }>; subtotal: string; gst: string; total: string; created_at: string }>;
   }>;
   methods: Array<{ id: number; brand: string; last4: string }>;
 }

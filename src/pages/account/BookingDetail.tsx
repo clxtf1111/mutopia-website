@@ -2132,7 +2132,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   </p>
                 ) : (
                   <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px]">
-                    You will be charged {cancelFeeRateDisplay ?? "0"}% of the total invoice.
+                    You will be charged {cancelFeeRateDisplay ?? "0"}% of the booking service total.
                   </p>
                 )}
               </div>
@@ -2227,10 +2227,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   ))}
                   <div className="mt-1 flex justify-between gap-3 border-t-[3px] border-[#DFE2E5] pt-4 text-sm text-[#6B7280]"><span>Subtotal</span><span className="text-[#403052]">{formatAmount(group.subtotal, "$0.00")}</span></div>
                   <div className="flex justify-between gap-3 py-2 text-sm text-[#6B7280]"><span>{receipt.gst_label}</span><span className="text-[#403052]">{formatAmount(group.gst, "$0.00")}</span></div>
-                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Service total (Paid)" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
+                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Total paid" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
                   {group.refunds.map((refund) => (
                     <div key={refund.id} className="mt-4 text-sm">
-                      <div className="flex justify-between gap-3 py-2"><span>{refund.status === "pending" ? "Refund pending" : "Service refund"}</span><span>-{formatAmount(refund.subtotal, "$0.00")}</span></div>
+                      {refund.status === "pending" ? <h4 className="py-2 font-bold">Refund pending</h4> : null}
+                      {(refund.items ?? [{ label: "Refund", amount: refund.subtotal }]).map((line, index) => (
+                        <div key={index} className="flex justify-between gap-3 py-2"><span>{line.label}</span><span>-{formatAmount(line.amount, "$0.00")}</span></div>
+                      ))}
                       {parseAmount(refund.gst) > 0 ? <div className="flex justify-between gap-3 py-2 text-[#6B7280]"><span>{receipt.gst_label}</span><span>-{formatAmount(refund.gst, "$0.00")}</span></div> : null}
                       <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>Refund total</span><span>-{formatAmount(refund.total, "$0.00")}</span></div>
                     </div>
