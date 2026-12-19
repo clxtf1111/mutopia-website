@@ -5,6 +5,7 @@ import { useBookingStore } from "./bookingStore";
 import { cn } from "@/components/ui/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calculateBookingDisplayPrice, getServicePrice } from "@/lib/pricing";
+import { getNextMembershipCoupon } from "@/lib/couponUtils";
 import { useAccountStore } from "@/components/account/accountStore";
 import { useAuthStore } from "@/components/auth/authStore";
 import { getMembershipStepTitle } from "./stepTitles";
@@ -18,12 +19,16 @@ export function Step4() {
     membershipPlans,
     isLoadingMembershipPlans,
     loadMembershipPlans,
+    useMembership,
     useMembershipDiscount,
     useCashCoupon,
-    cashCouponCount,
+    coupons,
+    loadCoupons,
+    isLoadingCoupons,
     setUseMembership,
     setMembershipPlanId,
     setUseMembershipDiscount,
+    declineMembershipDiscount,
     setUseCashCoupon,
     previousStep,
     nextStep,
@@ -36,7 +41,7 @@ export function Step4() {
     selectedServiceAreaId,
     loadServices,
   } = useBookingStore();
-  const { membershipInfo, fetchMembershipInfo, isLoadingMembershipInfo } = useAccountStore();
+  const membershipInfo = useAccountStore((state) => state.membershipInfo);
   const authUserInfo = useAuthStore((state) => state.userInfo);
 
   useEffect(() => {
@@ -44,7 +49,7 @@ export function Step4() {
   }, [loadServices, selectedServiceAreaId]);
 
   // Check if user is a member
-  const isMember = authUserInfo?.is_member === true;
+  const isMember = membershipInfo?.is_member ?? (authUserInfo?.is_member === true);
   // Load membership plans on mount
   const hasLoadedMembershipPlans = useRef(false);
   useEffect(() => {
@@ -54,26 +59,12 @@ export function Step4() {
     }
   }, [loadMembershipPlans]);
 
-  const hasLoadedMembershipInfo = useRef(false);
   useEffect(() => {
-    if (!isMember || hasLoadedMembershipInfo.current || isLoadingMembershipInfo) return;
-    if (!membershipInfo) {
-      fetchMembershipInfo();
-      hasLoadedMembershipInfo.current = true;
-    }
-  }, [fetchMembershipInfo, isMember, isLoadingMembershipInfo, membershipInfo]);
+    if (isMember) void loadCoupons();
+  }, [isMember, loadCoupons]);
 
-  // Track whether user has interacted with discount checkboxes to avoid overriding later
-  const hasInitializedDiscounts = useRef(false);
-  const hasDeclinedMembership = !useMembershipDiscount && !useCashCoupon;
-
-  // Set default checked state for membership discounts
-  useEffect(() => {
-    if (hasInitializedDiscounts.current) return;
-    setUseMembershipDiscount(true);
-    setUseCashCoupon(true);
-    hasInitializedDiscounts.current = true;
-  }, [isMember, setUseMembershipDiscount, setUseCashCoupon]);
+  const hasDeclinedMembership = !useMembership && !useMembershipDiscount && !useCashCoupon;
+  const hasMembershipBenefit = isMember || !hasDeclinedMembership;
 
   const [isPackageExpanded, setIsPackageExpanded] = useState(false);
   const [isAddOnsExpanded, setIsAddOnsExpanded] = useState(false);
@@ -127,7 +118,7 @@ export function Step4() {
           let price = typeof addOn.price === "string" ? parseFloat(addOn.price) : addOn.price;
           // If user has declined membership, don't apply free pricing for included items
           // Otherwise, assume user will be a member, so if included_in_membership is true, price is 0
-          if (addOn.included_in_membership === true && !hasDeclinedMembership) {
+          if (addOn.included_in_membership === true && hasMembershipBenefit) {
             price = 0;
           }
           return { ...addOn, price };
@@ -135,57 +126,40 @@ export function Step4() {
         return null;
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
-  }, [selectedAddOns, addOnsList, hasDeclinedMembership]);
+  }, [selectedAddOns, addOnsList, hasMembershipBenefit]);
 
   // Get the first membership plan (or use default if not loaded)
   const membershipPlan = membershipPlans.length > 0 ? membershipPlans[0] : null;
 
-  // Get discount rate from membership plan
-  // discount_rate represents the retention rate (e.g., 0.9 means 90% = 9折)
-  const discountRate = useMemo(() => {
-    if (!membershipPlan || !useMembershipDiscount) {
-      return 1; // No discount, 100% of original price
-    }
-    const rate = typeof membershipPlan.discount_rate === "string"
-      ? parseFloat(membershipPlan.discount_rate)
-      : membershipPlan.discount_rate;
-    // discount_rate is the retention rate (e.g., 0.9 for 9折, 0.1 for 1折)
-    return rate;
-  }, [membershipPlan, useMembershipDiscount]);
+  const planRate = Number(isMember
+    ? membershipInfo?.discount_rate ?? 1
+    : membershipPlan?.discount_rate ?? 1);
+  const discountRate = useMembershipDiscount ? planRate : 1;
+  const membershipDiscountLabel = planRate < 1
+    ? `Membership ${((1 - planRate) * 100).toFixed(0)}% off${isMember ? "" : " *"}`
+    : "Membership service discount";
 
-  // Calculate membership discount percentage for display
-  // If discount_rate = 0.9 (9折), display "10% off" (100% - 90% = 10%)
-  const membershipDiscountPercentage = useMemo(() => {
-    if (!membershipPlan) {
-      return "10";
-    }
-    const rate = typeof membershipPlan.discount_rate === "string"
-      ? parseFloat(membershipPlan.discount_rate)
-      : membershipPlan.discount_rate;
-    // Convert retention rate to discount percentage
-    // If rate = 0.9 (9折), discount = (1 - 0.9) * 100 = 10%
-    const percentage = (1 - rate) * 100;
-    return percentage.toFixed(0);
-  }, [membershipPlan]);
-
-  // Get cash coupon info from membership plan
-  const cashCouponInfo = useMemo(() => {
-    if (!membershipPlan) {
-      return { count: cashCouponCount || 5, amount: 5 };
-    }
-    const count = membershipPlan.coupon_count || 0;
-    const amount = typeof membershipPlan.coupon_amount === "string"
-      ? parseFloat(membershipPlan.coupon_amount)
-      : membershipPlan.coupon_amount;
-    return { count, amount };
-  }, [membershipPlan, cashCouponCount]);
+  const availableMembershipCoupon = getNextMembershipCoupon(coupons);
+  const cashCouponInfo = isMember
+    ? {
+        count: membershipInfo?.gift_coupons_remaining ?? 0,
+        amount: Number(availableMembershipCoupon?.amount ?? 0),
+      }
+    : { count: membershipPlan?.coupon_count ?? 0, amount: Number(membershipPlan?.coupon_amount ?? 0) };
+  const canUseCashCoupon = cashCouponInfo.count > 0 && cashCouponInfo.amount > 0;
+  const previewMembershipCoupon = useCashCoupon && canUseCashCoupon;
+  const cashCouponLabel = isMember && isLoadingCoupons
+    ? "Loading cash coupons…"
+    : cashCouponInfo.count > 0
+      ? `Cash coupon (${cashCouponInfo.count} left)`
+      : "Cash coupon (none available)";
 
   const addOnsPrice = selectedAddOnsDetails.reduce((total, addOn) => total + addOn.price, 0);
   const originalTotal = packagePrice + addOnsPrice + mobileVanServiceAmount + safetyInsuranceAmount;
 
   // Calculate discounts
   // discount_rate is the retention rate, so discount amount = original * (1 - discount_rate)
-  const cashCouponDiscount = useCashCoupon ? cashCouponInfo.amount : 0;
+  const cashCouponDiscount = previewMembershipCoupon ? cashCouponInfo.amount : 0;
 
   // Calculate final prices with membership discount
   // discount_rate is the retention rate (e.g., 0.9 for 9折)
@@ -215,16 +189,11 @@ export function Step4() {
   const finalTotal = displayPrice.preGstTotal;
 
   const handleMembershipDiscountChange = (checked: boolean) => {
-    hasInitializedDiscounts.current = true;
-    setUseMembershipDiscount(checked);
-    if (!checked) {
-      setUseCashCoupon(false);
+    if (checked) {
+      setUseMembershipDiscount(true);
+    } else {
+      declineMembershipDiscount();
     }
-  };
-
-  const handleCashCouponChange = (checked: boolean) => {
-    hasInitializedDiscounts.current = true;
-    setUseCashCoupon(checked);
   };
 
   // Calculate savings
@@ -242,13 +211,6 @@ export function Step4() {
       }
     }
     nextStep();
-  };
-
-  const handleNoThanks = () => {
-    hasInitializedDiscounts.current = true;
-    setUseMembership(false);
-    setUseMembershipDiscount(false);
-    setUseCashCoupon(false);
   };
 
   // Convert membership plan benefits to FeatureItem format
@@ -282,11 +244,11 @@ export function Step4() {
   const membershipBadgeText = "More bookings, more savings";
   const memberName = authUserInfo?.first_name || authUserInfo?.email?.split("@")[0] || "there";
   const membershipHeaderTitle = isMember ? `Welcome back ${memberName}` : "Upgrade to annual membership";
-  const membershipHeaderSubtitle = "Enjoy year-round savings on every visit";
+  const membershipHeaderSubtitle = isMember ? "Your annual membership benefits" : "Save on this booking when you join";
   const showMembershipPrice = !isMember;
   const membershipTopLabel = getMembershipStepTitle(isMember, membershipInfo?.end_at);
   const isMemberEstimation = useMembershipDiscount && discountRate < 1;
-  const estimationLabel = isMemberEstimation ? "Estimation for members" : "Estimation for non member";
+  const estimationLabel = isMemberEstimation ? "Estimation for members" : "Service estimate";
   const estimationTextColor = isMemberEstimation ? "text-[#633479]" : "text-[#4A5565]";
 
   return (
@@ -507,7 +469,7 @@ export function Step4() {
                             : originalAddOn.price
                           : addOn.price;
                         const isIncludedInMembership = addOn.included_in_membership === true;
-                        const displayPrice = addOn.price === 0 && !hasDeclinedMembership
+                        const displayPrice = addOn.price === 0 && hasMembershipBenefit
                           ? 0
                           : (useMembershipDiscount && discountRate < 1 ? addOn.price * discountRate : addOn.price);
                         return (
@@ -516,7 +478,7 @@ export function Step4() {
                               {addOn.name}
                             </p>
                             <p className="relative shrink-0">
-                              {isIncludedInMembership && !hasDeclinedMembership && addOn.price === 0 ? (
+                              {isIncludedInMembership && hasMembershipBenefit && addOn.price === 0 ? (
                                 <>
                                   <span className="line-through text-[#de6a07]">${originalPrice.toFixed(2)}</span>
                                   <span> $0.00</span>
@@ -567,25 +529,26 @@ export function Step4() {
                 <Checkbox
                   checked={useMembershipDiscount}
                   onCheckedChange={handleMembershipDiscountChange}
-                  label={`Membership ${membershipDiscountPercentage}% off *`}
+                  label={membershipDiscountLabel}
                   containerClassName="relative shrink-0"
                 />
               </div>
               <div className="flex items-start justify-between relative shrink-0 w-full">
                 <Checkbox
-                  checked={useCashCoupon}
-                  onCheckedChange={handleCashCouponChange}
-                  label={`Cash coupon (${cashCouponInfo.count}x$${cashCouponInfo.amount} left)`}
+                  checked={previewMembershipCoupon}
+                  onCheckedChange={setUseCashCoupon}
+                  disabled={!canUseCashCoupon}
+                  label={cashCouponLabel}
                   containerClassName="relative shrink-0"
                 />
                 <div className="flex min-w-[calc(44*var(--px393))] justify-end">
                   <p
                     className={cn(
                       "font-comfortaa font-bold leading-[calc(16*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(12*var(--px393))]",
-                      !useCashCoupon && "invisible",
+                      !previewMembershipCoupon && "invisible",
                     )}
                   >
-                    -${cashCouponInfo.amount.toFixed(0)}
+                    -${displayPrice.couponAmount.toFixed(2)}
                   </p>
                 </div>
               </div>
@@ -594,10 +557,10 @@ export function Step4() {
             <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
               <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] text-[calc(12*var(--px393))] w-full">
                 <p className="leading-[calc(16*var(--px393))] relative shrink-0">
-                  Total for this servie
+                  Total for this service
                 </p>
                 <p className="leading-[0] relative shrink-0 text-[0px]">
-                  {(useMembershipDiscount && discountRate < 1) || useCashCoupon ? (
+                  {(useMembershipDiscount && discountRate < 1) || previewMembershipCoupon ? (
                     <>
                       <span className="[text-decoration-skip-ink:none] decoration-solid leading-[calc(16*var(--px393))] line-through text-[#de6a07]">${originalTotal.toFixed(2)}</span>
                       <span className="leading-[calc(16*var(--px393))]"> {`$${finalTotal.toFixed(2)}`}</span>
@@ -607,11 +570,13 @@ export function Step4() {
                   )}
                 </p>
               </div>
-              <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
-                <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                  If selected, {membershipPrice} Membership fee will be added later.
-                </p>
-              </div>
+              {!isMember && (
+                <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
+                  <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
+                    If selected, {membershipPrice} Membership fee will be added later.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -639,7 +604,7 @@ export function Step4() {
           {!isMember && !hasDeclinedMembership && (
             <TertiaryButton
               variant="orange"
-              onClick={handleNoThanks}
+              onClick={declineMembershipDiscount}
               className="h-[36px] rounded-[12px] w-full"
               fontSize={12}
               borderWidth={1}
@@ -902,7 +867,7 @@ export function Step4() {
                         // If user has declined membership, show original price (no free benefit)
                         // Otherwise, if included in membership and price is 0, show as free
                         // Apply discount if membership discount is enabled
-                        const displayPrice = addOn.price === 0 && !hasDeclinedMembership
+                        const displayPrice = addOn.price === 0 && hasMembershipBenefit
                           ? 0 
                           : (useMembershipDiscount && discountRate < 1 ? addOn.price * discountRate : addOn.price);
                         return (
@@ -911,7 +876,7 @@ export function Step4() {
                               {addOn.name}
                             </p>
                             <p className="relative shrink-0">
-                              {isIncludedInMembership && !hasDeclinedMembership && addOn.price === 0 ? (
+                              {isIncludedInMembership && hasMembershipBenefit && addOn.price === 0 ? (
                                 // If included in membership and user hasn't declined, show original price (strikethrough) and $0.00
                                 <>
                                   <span className="line-through text-[#de6a07]">${originalPrice.toFixed(2)}</span>
@@ -967,25 +932,26 @@ export function Step4() {
                   <Checkbox
                     checked={useMembershipDiscount}
                     onCheckedChange={handleMembershipDiscountChange}
-                    label={`Membership ${membershipDiscountPercentage}% off *`}
+                    label={membershipDiscountLabel}
                     containerClassName="relative shrink-0"
                   />
                 </div>
                 <div className="flex items-start justify-between relative shrink-0 w-full">
                   <Checkbox
-                    checked={useCashCoupon}
-                    onCheckedChange={handleCashCouponChange}
-                    label={`Cash coupon (${cashCouponInfo.count}x$${cashCouponInfo.amount} left)`}
+                    checked={previewMembershipCoupon}
+                    onCheckedChange={setUseCashCoupon}
+                    disabled={!canUseCashCoupon}
+                    label={cashCouponLabel}
                     containerClassName="relative shrink-0"
                   />
                   <div className="flex min-w-[44px] justify-end">
                     <p
                       className={cn(
                         "font-comfortaa font-bold leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px]",
-                        !useCashCoupon && "invisible",
+                        !previewMembershipCoupon && "invisible",
                       )}
                     >
-                      -${cashCouponInfo.amount.toFixed(0)}
+                      -${displayPrice.couponAmount.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -997,7 +963,7 @@ export function Step4() {
                     Total for this service
                   </p>
                   <p className="leading-[22.75px] relative shrink-0 text-[12px]">
-                    {(useMembershipDiscount && discountRate < 1) || useCashCoupon ? (
+                    {(useMembershipDiscount && discountRate < 1) || previewMembershipCoupon ? (
                       <>
                         <span className="line-through text-[#de6a07]">${originalTotal.toFixed(2)}</span>
                         <span> ${finalTotal.toFixed(2)}</span>
@@ -1007,11 +973,13 @@ export function Step4() {
                     )}
                   </p>
                 </div>
-                <div className="flex gap-[4px] items-center relative shrink-0 w-full">
-                  <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                    If selected, {membershipPrice} Membership fee will be added later.
-                  </p>
-                </div>
+                {!isMember && (
+                  <div className="flex gap-[4px] items-center relative shrink-0 w-full">
+                    <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
+                      If selected, {membershipPrice} Membership fee will be added later.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1042,7 +1010,7 @@ export function Step4() {
         {!isMember && !hasDeclinedMembership && (
           <TertiaryButton
             variant="orange"
-            onClick={handleNoThanks}
+            onClick={declineMembershipDiscount}
             className="h-[36px] rounded-[12px]"
             fontSize={12}
             borderWidth={1}

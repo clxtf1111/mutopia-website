@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BookingDetail from "./BookingDetail";
-import { clientConfirmBookingTime, clientDecideAddOn, createDepositSession, createReview, createTipSession, getBookingDetail, getTipPaymentStatus, getCancelQuote, updateReview, type BookingDetailOut } from "@/lib/api";
+import { clientConfirmBookingTime, clientDecideAddOn, createDepositSession, createReview, createTipSession, getBookingDetail, getPetHealthReportPdf, getTipPaymentStatus, getCancelQuote, updateReview, type BookingDetailOut } from "@/lib/api";
 import { HttpError } from "@/lib/http";
 import { toast } from "sonner";
 import { useBookingStore } from "@/components/booking/bookingStore";
@@ -19,6 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     createTipSession: vi.fn(),
     getCancelQuote: vi.fn(),
     getBookingDetail: vi.fn(),
+    getPetHealthReportPdf: vi.fn(),
     getTipPaymentStatus: vi.fn(),
     updateReview: vi.fn(),
   };
@@ -274,6 +275,16 @@ describe("BookingDetail", () => {
     expect(badge.parentElement?.parentElement?.querySelector('[style*="width: 100%"]')).toBeInTheDocument();
   });
 
+  it.each([
+    ["canceled", "pending", "Service canceled · Refund processing"],
+    ["refunded", "failed", "Service canceled · Refund failed"],
+  ] as const)("shows %s with a %s cancellation refund", async (status, refundStatus, label) => {
+    renderBookingDetail(makeCompletedBooking({ status, cancellation_refund_status: refundStatus }));
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText("Service canceled and refunded")).not.toBeInTheDocument();
+  });
+
   it("fills the history hero progress for a terminated and refunded booking", async () => {
     renderBookingDetail(makeCompletedBooking({ status: "terminated_and_refunded" }));
 
@@ -482,7 +493,7 @@ describe("BookingDetail", () => {
     expect(getCancelQuote).toHaveBeenCalledWith(128);
     expect(await screen.findByText("Groomer is on the way")).toBeInTheDocument();
     expect(screen.getByText("Rule for cancellation")).toBeInTheDocument();
-    expect(screen.getByText("You will be charged 40% of the total invoice.")).toBeInTheDocument();
+    expect(screen.getByText("You will be charged 40% of the booking service total.")).toBeInTheDocument();
     expect(screen.getByText("Reason for cancellation")).toBeInTheDocument();
   });
 
@@ -690,7 +701,7 @@ describe("BookingDetail", () => {
     expect(await screen.findByText("Tip your groomer?")).toBeInTheDocument();
     expect(screen.getByText("History booking - Hugui")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Receipt" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receipt" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "12% - 12.60$" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm & release Groomer" }));
@@ -736,10 +747,70 @@ describe("BookingDetail", () => {
     expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
   });
 
-  it("matches the history label when a completed booking has a health report", async () => {
-    renderBookingDetail(makeCompletedBooking({ has_health_report: true }));
+  it("opens the order's published health report before the owner tips or reviews", async () => {
+    vi.mocked(getPetHealthReportPdf).mockResolvedValueOnce(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:booking-health-report");
 
-    expect(await screen.findByText("Service completed")).toBeInTheDocument();
+    try {
+      renderBookingDetail(makeCompletedBooking({ has_health_report: true, health_report_id: 42 }));
+
+      expect(await screen.findByText("Service completed")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Health report" }));
+      expect(getPetHealthReportPdf).toHaveBeenCalledWith(7, 42, expect.any(AbortSignal));
+      expect(await screen.findByTitle("PDF preview")).toHaveAttribute("src", "blob:booking-health-report");
+      expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("download", "health-report-BT260523PJQ.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Close PDF preview" }));
+    } finally {
+      createObjectUrl.mockRestore();
+    }
+  });
+
+  it("cancels the previous report preview when switching orders", async () => {
+    vi.mocked(getBookingDetail).mockImplementation(async (id) => makeCompletedBooking({
+      id,
+      has_health_report: id === 127,
+      health_report_id: id === 127 ? 42 : null,
+    }));
+    vi.mocked(getPetHealthReportPdf).mockImplementationOnce((_petId, _reportId, signal) => (
+      new Promise<Blob>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      })
+    ));
+    const router = createMemoryRouter(
+      [{ path: "/account/bookings/:bookingId", element: <BookingDetail /> }],
+      { initialEntries: ["/account/bookings/127"] },
+    );
+    render(<RouterProvider router={router} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Health report" }));
+    expect(await screen.findByRole("dialog", { name: "PDF preview" })).toBeInTheDocument();
+    const signal = vi.mocked(getPetHealthReportPdf).mock.calls[0][2];
+    await act(() => router.navigate("/account/bookings/128"));
+
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "PDF preview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Health report" })).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps the current order report when the previous order loads late", async () => {
+    let finishPreviousOrder!: (order: BookingDetailOut) => void;
+    const previousOrder = new Promise<BookingDetailOut>((resolve) => { finishPreviousOrder = resolve; });
+    const currentOrder = makeCompletedBooking({ id: 128, pet_id: 8, has_health_report: true, health_report_id: 43 });
+    vi.mocked(getBookingDetail).mockImplementation((id) => id === 127 ? previousOrder : Promise.resolve(currentOrder));
+    vi.mocked(getPetHealthReportPdf).mockRejectedValueOnce(new HttpError("Not found", 404, "Not Found"));
+    const router = createMemoryRouter(
+      [{ path: "/account/bookings/:bookingId", element: <BookingDetail /> }],
+      { initialEntries: ["/account/bookings/127"] },
+    );
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(getBookingDetail).toHaveBeenCalledWith(127));
+    await act(() => router.navigate("/account/bookings/128"));
+    await act(async () => finishPreviousOrder(makeCompletedBooking({ has_health_report: true, health_report_id: 42 })));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Health report" }));
+    expect(getPetHealthReportPdf).toHaveBeenCalledWith(8, 43, expect.any(AbortSignal));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Health report is no longer available"));
   });
 
   it("keeps the optional tip entry available when the owner enters zero", async () => {
@@ -754,24 +825,35 @@ describe("BookingDetail", () => {
     expect(createTipSession).toHaveBeenCalledWith(127, "0.00");
   });
 
-  it("shows only paid and succeeded payments in the receipt", async () => {
+  it.each(["known", "pending"])("shows the refund receipt when GST is %s", async (gstStatus) => {
+    const gstKnown = gstStatus === "known";
     renderBookingDetail(makeCompletedBooking({
-      payments: [
-        { id: 1, kind: "deposit", amount: "20.00", currency: "usd", status: "paid" },
-        { id: 2, kind: "final", amount: "85.00", currency: "usd", status: "succeeded" },
-        { id: 3, kind: "tip", amount: "12.60", currency: "usd", status: "expired" },
-        { id: 4, kind: "tip", amount: "12.60", currency: "usd", status: "open" },
-        { id: 5, kind: "tip", amount: "12.60", currency: "usd", status: "paid" },
-      ],
+      receipt: {
+        number: "MUTOP-2026-0127", pet_name: "Hugui", groomer_name: "Laura", scheduled: "May 24, 2026",
+        has_refund: true, refund_reason: "Canceled", gst_label: "GST (5%)", gst_number: "123", methods: [],
+        groups: [{
+          id: 1, kind: "deposit", created_at: "May 23, 2026", subtotal: "130.00", gst: "6.50", total: "136.50",
+          items: [{ label: "Full grooming", amount: "100.00" }, { label: "Membership fee", amount: "30.00" }],
+          refunds: [{
+            id: 2, status: "paid", reason: "Canceled", created_at: "May 24, 2026",
+            subtotal: gstKnown ? "100.00" : null, gst: gstKnown ? "5.00" : null, total: "105.00",
+            items: gstKnown ? [{ label: "Service refund", amount: "70.00" }, { label: "Membership refund", amount: "30.00" }] : [],
+          }],
+        }],
+      },
     }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
 
-    expect(screen.getByText("Deposit · paid")).toBeInTheDocument();
-    expect(screen.getByText("Final · succeeded")).toBeInTheDocument();
-    expect(screen.getByText("Tip · paid")).toBeInTheDocument();
-    expect(screen.queryByText("Tip · expired")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tip · open")).not.toBeInTheDocument();
+    const receipt = within(screen.getByRole("dialog"));
+    if (gstKnown) {
+      expect(receipt.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
+      expect(receipt.getByText("Membership refund").parentElement).toHaveTextContent("-$30.00");
+    } else {
+      expect(receipt.getByText("Pending review").parentElement).toHaveTextContent("GST (5%)");
+      expect(receipt.queryByText("Service refund")).not.toBeInTheDocument();
+    }
+    expect(receipt.getByText("Refund total").parentElement).toHaveTextContent("-$105.00");
   });
 
   it("shows a review card for a completed reviewed booking", async () => {
@@ -791,6 +873,7 @@ describe("BookingDetail", () => {
     expect(screen.getByText("Review")).toBeInTheDocument();
     expect(screen.getByText(expectedLocalLabel("2026-05-30T08:21:00Z"))).toBeInTheDocument();
     expect(screen.getByText("Laura is super professional and very detailed oriented groomer. Thanks Laura!")).toBeInTheDocument();
+    expect(screen.queryByText("Groomer reply")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Modify" }));
 
@@ -798,6 +881,24 @@ describe("BookingDetail", () => {
     expect(screen.getByPlaceholderText("Share more details")).toHaveValue(
       "Laura is super professional and very detailed oriented groomer. Thanks Laura!",
     );
+  });
+
+  it("shows the groomer's reply after the review editing window closes", async () => {
+    renderBookingDetail(makeCompletedBooking({
+      can_review: false,
+      review: {
+        id: 11,
+        rating: 5,
+        comment: "Thanks Laura!",
+        groomer_reply: "It was lovely grooming Hugui!",
+        created_at: "2026-05-30T08:21:00Z",
+      },
+    }));
+
+    expect(await screen.findByText("Thanks Laura!")).toBeInTheDocument();
+    expect(screen.getByText("Groomer reply")).toBeInTheDocument();
+    expect(screen.getByText("It was lovely grooming Hugui!")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Modify" })).not.toBeInTheDocument();
   });
 
   it("updates an existing review from the modify dialog", async () => {
@@ -927,7 +1028,7 @@ describe("BookingDetail", () => {
     expect(screen.getByText("Service completed and reviewed")).toBeInTheDocument();
     expect(screen.getByText(/Full grooming - Mobile .* - Reviewed /)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Receipt" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Health report" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Health report" })).not.toBeInTheDocument();
     expect(screen.queryByText("Tip your groomer?")).not.toBeInTheDocument();
   });
 

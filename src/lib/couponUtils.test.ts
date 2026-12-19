@@ -4,11 +4,29 @@ import {
   getCouponDisplayName,
   getCouponType,
   getGeneralCouponCategory,
+  getNextMembershipCoupon,
   groupCoupons,
   selectAppliedBookingCoupons,
 } from "./couponUtils";
 
 describe("coupon utils", () => {
+  it("excludes expired and future membership gifts from default selection", () => {
+    const credit = { id: 1, type: "membership_gift", category: "gift", status: "active", template_id: 1, amount: 5, apply_scope: "any" };
+    expect(getNextMembershipCoupon([
+      { ...credit, expires_at: "2000-01-01" },
+      { ...credit, id: 2, valid_from: "2098-01-01", expires_at: "2099-01-01" },
+      { ...credit, id: 3, expires_at: "2099-01-01" },
+    ])?.id).toBe(3);
+  });
+
+  it("uses the same expiration and ID order as gift redemption", () => {
+    expect(selectAppliedBookingCoupons([
+      { id: 10, category: "gift", expires_at: "2099-08-01" },
+      { id: 8, category: "gift", expires_at: "2099-03-01" },
+      { id: 3, category: "gift", expires_at: "2099-03-01" },
+    ]).map((coupon) => coupon.id)).toEqual([3]);
+  });
+
   it.each([
     ["invite", undefined, "general"],
     ["cash", undefined, "general"],

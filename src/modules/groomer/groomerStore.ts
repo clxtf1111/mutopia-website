@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import {
-  type AddOnOut,
   buildImageUrl,
   cancelGroomerBooking,
   completeGroomerService,
@@ -94,7 +93,6 @@ export type PendingCheckUpSummary = {
     original_addons_snapshot?: Record<string, unknown>[];
   };
   statusLabel: string;
-  summary: string;
 };
 
 export type DashboardGoal = {
@@ -146,14 +144,6 @@ const EMPTY_METRICS: DashboardMetrics = {
 const BOOKING_REQUEST_EXPIRES_IN_MS = 7 * 24 * 60 * 60 * 1000;
 const BOOKING_REQUEST_EXPIRY_WARNING_MS = 24 * 60 * 60 * 1000;
 const HOUR_IN_MS = 60 * 60 * 1000;
-const CHECK_UP_PERSONALIZATION_LABELS: Record<string, string> = {
-  senior_pets: "Senior pets",
-  hard_to_handle: "Hard to handle",
-  severely_matted: "Severely matted",
-  gt_50kg: "> 50kg",
-  parking: "Parking",
-  others: "Others",
-};
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -399,42 +389,12 @@ function mapPackageAndAddonBreakdown(record: Record<string, unknown>) {
   };
 }
 
-function normalizeCheckUpPersonalization(
-  personalization: Record<string, string>,
-): Record<string, string> {
-  return Object.entries(personalization).reduce<Record<string, string>>((next, [key, value]) => {
-    const normalizedValue = typeof value === "string" ? value.trim() : String(value ?? "").trim();
-    if (!normalizedValue) return next;
-    next[key] = normalizedValue;
-    return next;
-  }, {});
-}
-
-function buildCheckUpPersonalizationLines(
-  personalization: Record<string, string>,
-  description: string,
-): DashboardAmountLine[] {
-  const note = description.trim();
-
-  return Object.entries(normalizeCheckUpPersonalization(personalization)).reduce<DashboardAmountLine[]>((lines, [key, value]) => {
-    const amount = parseAmount(value);
-    if (amount === null || amount === 0) return lines;
-
-    const baseLabel = CHECK_UP_PERSONALIZATION_LABELS[key] ?? key;
-    const label = key === "others" && note ? `${baseLabel} (${note})` : baseLabel;
-    lines.push({ label, amount: formatSignedBreakdownAmount(amount) });
-    return lines;
-  }, []);
-}
-
 function buildPendingCheckUpSummary({
   amount,
-  summary,
   details,
   status,
 }: {
   amount: unknown;
-  summary?: string;
   details?: Record<string, unknown>;
   status?: string;
 }): PendingCheckUpSummary | null {
@@ -462,7 +422,6 @@ function buildPendingCheckUpSummary({
       : status === "pending"
         ? "Waiting for pet owner confirmation"
         : direction === "refund" ? "Waiting for refund" : "Waiting for payment",
-    summary: summary?.trim() || `Check-in adjustment ${direction === "refund" ? "refund" : "payment"} pending`,
     details: details
       ? {
           items: Array.isArray(details.items) ? details.items.filter((item): item is NonNullable<(typeof details.items)[number]> => Boolean(item)) : [],
@@ -490,18 +449,6 @@ function buildPendingCheckUpSummary({
         }
       : undefined,
   };
-}
-
-function buildCheckUpAddonLines(addOns: AddOnOut[], selectedAddOnIds: number[]): DashboardAmountLine[] {
-  const selectedIdSet = new Set(selectedAddOnIds);
-  return addOns.reduce<DashboardAmountLine[]>((lines, addOn) => {
-    if (!selectedIdSet.has(addOn.id)) return lines;
-    lines.push({
-      label: addOn.name,
-      amount: formatBreakdownAmount(addOn.price),
-    });
-    return lines;
-  }, []);
 }
 
 function normalizeStatus(status: string): string {
@@ -639,7 +586,6 @@ function mapDashboardAppointment(raw: unknown): DashboardAppointment | null {
     ...packageAndAddonBreakdown,
     pendingCheckUp: buildPendingCheckUpSummary({
       amount: getAmount(pendingCheckUp, ["amount"]),
-      summary: getString(pendingCheckUp, ["summary"]),
       details: {
         ...asRecord(pendingCheckUp.details),
         proposed_final_amount: getAmount(pendingCheckUp, ["proposed_final_amount", "quoted_total_amount"]) ?? getAmount(asRecord(pendingCheckUp.details), ["quoted_total"]),
@@ -933,7 +879,6 @@ interface GroomerDashboardState {
     weightValue: string;
     weightUnit: string;
     selectedAddOnIds: number[];
-    addOns: AddOnOut[];
     personalization: Record<string, string>;
     description: string;
     result: GroomerCheckUpCheckoutOut;
@@ -1000,46 +945,28 @@ export const useGroomerDashboardStore = create<GroomerDashboardState>((set) => (
     weightValue,
     weightUnit,
     selectedAddOnIds,
-    addOns,
     personalization,
     description,
     result,
   }) => {
     set((state) => ({
-      nextAppointment: updateMatchingNextAppointment(state.nextAppointment, bookingId, (appointment) => {
-        const personalizationLines = buildCheckUpPersonalizationLines(personalization, description);
-        const addedAddonLines = buildCheckUpAddonLines(
-          addOns,
-          selectedAddOnIds.filter((id) => !appointment.addonIds?.includes(id)),
-        );
-        const removedAddonLines = appointment.addonLines
-          .filter((line) => line.addonId !== undefined && !selectedAddOnIds.includes(line.addonId))
-          .map((line) => ({
-            label: line.label,
-            amount: formatSignedBreakdownAmount(-(parseAmount(line.amount) ?? 0)),
-          }));
-        const displayItems = [...addedAddonLines, ...removedAddonLines, ...personalizationLines];
-        return {
-          ...appointment,
-          status: result.status === "client_confirmation_required" ? "checkup_adjustment_pending" : "checked_in",
-          hasCheckUp: true,
-          weightValue: weightValue || appointment.weightValue,
-          weightUnit,
-          pendingCheckUp: buildPendingCheckUpSummary({
-            amount: result.amount,
-            details: {
-              display_items: displayItems.map((line) => ({ label: line.label, amount: parseAmount(line.amount) ?? 0 })),
-              proposed_final_amount: String(result.final_amount),
-              addons: selectedAddOnIds.map((id) => ({ id })),
-              manual_items: Object.entries(personalization).map(([key, amount]) => ({ key, amount })),
-              description,
-            },
-            summary: [
-              ...displayItems.map((line) => `${line.label} ${line.amount ?? ""}`.trim()),
-            ].join(" + "),
-          }),
-        };
-      }),
+      nextAppointment: updateMatchingNextAppointment(state.nextAppointment, bookingId, (appointment) => ({
+        ...appointment,
+        status: result.status === "client_confirmation_required" ? "checkup_adjustment_pending" : "checked_in",
+        hasCheckUp: true,
+        weightValue: weightValue || appointment.weightValue,
+        weightUnit,
+        pendingCheckUp: buildPendingCheckUpSummary({
+          amount: result.amount,
+          details: {
+            display_items: result.display_items,
+            proposed_final_amount: result.final_amount?.toString(),
+            addons: selectedAddOnIds.map((id) => ({ id })),
+            manual_items: Object.entries(personalization).map(([key, amount]) => ({ key, amount })),
+            description,
+          },
+        }),
+      })),
     }));
   },
 

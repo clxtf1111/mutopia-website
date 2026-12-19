@@ -75,8 +75,8 @@ describe("bookingStore loadUserInfo", () => {
       selectedCouponIds: [],
       useMembership: false,
       membershipPlanId: null,
-      useMembershipDiscount: false,
-      useCashCoupon: false,
+      useMembershipDiscount: useBookingStore.getInitialState().useMembershipDiscount,
+      useCashCoupon: useBookingStore.getInitialState().useCashCoupon,
       cashCouponCount: 0,
       couponType: null,
       selectedTimeSlots: [],
@@ -126,6 +126,34 @@ describe("bookingStore weight units", () => {
 describe("bookingStore loadBookingDetailForEdit", () => {
   beforeEach(() => {
     useBookingStore.getState().reset();
+  });
+
+  it("clears a saved cash coupon when its data arrives after the customer opts out", async () => {
+    const cashCoupon = {
+      id: 2, template_id: 1, type: "membership_gift", category: "gift",
+      apply_scope: "any", status: "active", amount: 5, expires_at: "2099-01-01",
+    } as const;
+    const birthdayCoupon = { ...cashCoupon, id: 3, type: "birthday", category: "birthday" };
+    const getMyCoupons = vi.spyOn(api, "getMyCoupons").mockImplementation(async ({ category } = {}) => ({
+      items: [category === "cash" ? cashCoupon : birthdayCoupon],
+      total: 1,
+      page: 1,
+      page_size: 50,
+    }));
+    const previousUser = useAuthStore.getState().userInfo;
+    try {
+      useAuthStore.setState({ userInfo: mockUserInfo });
+      useBookingStore.setState({ editingBookingId: 123, selectedCouponIds: [cashCoupon.id, birthdayCoupon.id] });
+
+      const loading = useBookingStore.getState().loadCoupons();
+      useBookingStore.getState().setUseCashCoupon(false);
+      await loading;
+
+      expect(useBookingStore.getState().selectedCouponIds).toEqual([birthdayCoupon.id]);
+    } finally {
+      getMyCoupons.mockRestore();
+      useAuthStore.setState({ userInfo: previousUser });
+    }
   });
 
   it("hydrates an unpaid in-store booking for editing without dropping the store id", () => {
@@ -199,6 +227,19 @@ describe("bookingStore loadBookingDetailForEdit", () => {
     expect(state.hasUnsavedChanges()).toBe(true);
     state.setNotes("");
     expect(state.hasUnsavedChanges()).toBe(false);
+
+    useBookingStore.getState().loadBookingDetailForEdit({
+      ...detail,
+      membership_snapshot: {
+        ...detail.membership_snapshot,
+        is_new: true,
+        virtual_membership_coupon_used: true,
+      },
+    });
+    const editedPurchase = useBookingStore.getState().getBookingSubmitPayload();
+    expect(editedPurchase.open_membership).toBe(true);
+    expect(editedPurchase.use_gift_coupon).toBe(true);
+    expect(editedPurchase.selected_coupon_ids).toEqual([-1]);
   });
 
   it("treats legacy membership snapshots as an existing membership benefit", () => {

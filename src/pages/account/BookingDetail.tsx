@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { getRefundedBadgeLabel } from "@/components/account/dashboard/dashboardBookingUtils";
-import { CustomInput, CustomRadio, OrangeButton, AccordionChevron, AccordionPanel } from "@/components/common";
+import { CustomInput, CustomRadio, OrangeButton, AccordionChevron, AccordionPanel, PdfPreviewDialog } from "@/components/common";
+import { usePdfPreview } from "@/components/common/usePdfPreview";
 import { CustomTextarea } from "@/components/common/CustomTextarea";
 import { Icon } from "@/components/common/Icon";
 import { useAccountStore } from "@/components/account/accountStore";
@@ -20,6 +21,7 @@ import {
   getCancelQuote,
   getBookingDetail,
   getBookingReceiptPdf,
+  getPetHealthReportPdf,
   getTipPaymentStatus,
   getPaymentSessionRedirectUrl,
   updateReview,
@@ -298,9 +300,47 @@ function RatingControl({
   );
 }
 
+function BookingHealthReportAction({ petId, reportId, bookingCode }: {
+  petId: number;
+  reportId: number;
+  bookingCode: string;
+}) {
+  const preview = usePdfPreview();
+
+  const openReport = async () => {
+    try {
+      await preview.openWithBlob((signal) => getPetHealthReportPdf(petId, reportId, signal));
+    } catch (error) {
+      preview.close();
+      toast.error(error instanceof HttpError && error.status === 404
+        ? "Health report is no longer available"
+        : "Could not open the health report. Please try again.");
+    }
+  };
+
+  return (
+    <>
+      <OrangeButton type="button" variant="secondary" size="compact" onClick={openReport}>
+        Health report
+      </OrangeButton>
+      <PdfPreviewDialog
+        blobUrl={preview.blobUrl}
+        fileName={`health-report-${bookingCode}.pdf`}
+        open={preview.open}
+        loading={preview.loading}
+        onClose={preview.close}
+      />
+    </>
+  );
+}
+
 export default function BookingDetail() {
-  const isMobile = useIsMobile();
   const { bookingId } = useParams();
+  return <BookingDetailContent key={bookingId} bookingId={bookingId} />;
+}
+
+function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) {
+  const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<BookingDetailOut | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -357,6 +397,7 @@ export default function BookingDetail() {
       return;
     }
 
+    let active = true;
     setIsLoading(true);
     setError(null);
     getBookingDetail(id)
@@ -364,6 +405,7 @@ export default function BookingDetail() {
         setDetail(data);
       })
       .catch((error) => {
+        if (!active) return;
         console.error("Failed to load booking detail:", error);
         setError("Failed to load booking detail. Please try again.");
         toast.error("Failed to load booking detail");
@@ -371,6 +413,7 @@ export default function BookingDetail() {
       .finally(() => {
         setIsLoading(false);
       });
+    return () => { active = false; };
   }, [bookingId]);
 
   const refreshTipPayment = useCallback(async () => {
@@ -519,6 +562,17 @@ export default function BookingDetail() {
   }, [proposedTimeOptions]);
 
   const detailCardConfig = useMemo<DetailCardConfig>(() => {
+    if (detail?.cancellation_refund_status) {
+      return {
+        subtitleIncludesScheduled: true,
+        progressColor: "#EAB308",
+        progressWidth: 98.5,
+        badgeLabel: detail.cancellation_refund_status === "pending" ? "Service canceled · Refund processing" : "Service canceled · Refund failed",
+        badgeTone: "outlined",
+        showNextStep: false,
+        actionKind: "none",
+      };
+    }
     switch (normalizedStatus) {
       case "pending":
       case "pending_assignment":
@@ -692,11 +746,12 @@ export default function BookingDetail() {
           actionKind: "none",
         };
     }
-  }, [detail?.has_health_report, detail?.hero_stage, detail?.notes, detail?.refunded_amount, detail?.review, detail?.scheduled_time, detail?.status, estimatedCompletionDisplay, isRefundProcessing, normalizedStatus, paymentDueDisplay, pendingAdjustment, scheduledDisplay]);
+  }, [detail?.cancellation_refund_status, detail?.has_health_report, detail?.hero_stage, detail?.notes, detail?.refunded_amount, detail?.review, detail?.scheduled_time, detail?.status, estimatedCompletionDisplay, isRefundProcessing, normalizedStatus, paymentDueDisplay, pendingAdjustment, scheduledDisplay]);
 
   const reviewedDisplay = formatApiLocalDateTime(detail?.review?.created_at);
   const recommendationLabel = formatRecommendationMonth(detail?.scheduled_time);
   const reviewCommentDisplay = detail?.review?.comment?.trim() || "No written review provided.";
+  const groomerReply = detail?.review?.groomer_reply?.trim();
   const isHistoryBooking = [
     "completed",
     "terminated",
@@ -1082,10 +1137,6 @@ export default function BookingDetail() {
     }
   };
 
-  const handlePendingAction = (message: string) => {
-    toast(message);
-  };
-
   const handleOpenReview = () => {
     const review = detail?.review;
     setRating(review?.rating ?? 5);
@@ -1466,17 +1517,6 @@ export default function BookingDetail() {
                               {recommendationLabel}
                             </p>
                           </div>
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <OrangeButton
-                              type="button"
-                              variant="secondary"
-                              size="compact"
-                              className="min-w-[136px] bg-white! hover:bg-[#F9F1E8]!"
-                              onClick={() => handlePendingAction("Health report is not available yet")}
-                            >
-                              Health report
-                            </OrangeButton>
-                          </div>
                         </div>
                       ) : isTipDecisionComplete ? (
                         <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -1573,6 +1613,15 @@ export default function BookingDetail() {
                     </OrangeButton>
                   ) : null}
 
+                  {detail?.pet_id && detail.health_report_id ? (
+                    <BookingHealthReportAction
+                      key={detail.health_report_id}
+                      petId={detail.pet_id}
+                      reportId={detail.health_report_id}
+                      bookingCode={bookingCode}
+                    />
+                  ) : null}
+
                   {(normalizedStatus === "completed" || detail?.payments?.some((payment) => payment.kind === "refund" && isPaidPaymentStatus(payment.status))) ? (
                     <OrangeButton type="button" variant="secondary" size="compact" onClick={() => setIsReceiptOpen(true)}>
                       Receipt
@@ -1628,7 +1677,7 @@ export default function BookingDetail() {
             </div>
           </div>
 
-          {detail?.review && detail?.can_review !== false ? (
+          {detail?.review ? (
             <div className="rounded-xl bg-white p-6 shadow-[0px_8px_6px_0px_rgba(0,0,0,0.1)]">
               <div className="flex flex-col gap-2">
                 <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
@@ -1642,16 +1691,24 @@ export default function BookingDetail() {
                     <p className="font-normal text-[#4A3C2A]">{reviewCommentDisplay}</p>
                   </div>
                 </div>
-                <OrangeButton
-                  type="button"
-                  variant="secondary"
-                  size="compact"
-                  textSize={12}
-                  className="h-7! w-[103px] px-[30px]!"
-                  onClick={handleOpenReview}
-                >
-                  Modify
-                </OrangeButton>
+                {groomerReply ? (
+                  <div className="rounded-lg bg-[#FAF9F7] p-3 font-comfortaa text-[12px] leading-4 text-[#4A3C2A]">
+                    <p className="font-bold">Groomer reply</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words">{groomerReply}</p>
+                  </div>
+                ) : null}
+                {detail.can_review !== false ? (
+                  <OrangeButton
+                    type="button"
+                    variant="secondary"
+                    size="compact"
+                    textSize={12}
+                    className="h-7! w-[103px] px-[30px]!"
+                    onClick={handleOpenReview}
+                  >
+                    Modify
+                  </OrangeButton>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -2084,7 +2141,7 @@ export default function BookingDetail() {
                   </p>
                 ) : (
                   <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px]">
-                    You will be charged {cancelFeeRateDisplay ?? "0"}% of the total invoice.
+                    You will be charged {cancelFeeRateDisplay ?? "0"}% of the booking service total.
                   </p>
                 )}
               </div>
@@ -2179,11 +2236,19 @@ export default function BookingDetail() {
                   ))}
                   <div className="mt-1 flex justify-between gap-3 border-t-[3px] border-[#DFE2E5] pt-4 text-sm text-[#6B7280]"><span>Subtotal</span><span className="text-[#403052]">{formatAmount(group.subtotal, "$0.00")}</span></div>
                   <div className="flex justify-between gap-3 py-2 text-sm text-[#6B7280]"><span>{receipt.gst_label}</span><span className="text-[#403052]">{formatAmount(group.gst, "$0.00")}</span></div>
-                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Service total (Paid)" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
+                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Total paid" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
                   {group.refunds.map((refund) => (
                     <div key={refund.id} className="mt-4 text-sm">
-                      <div className="flex justify-between gap-3 py-2"><span>{refund.status === "pending" ? "Refund pending" : "Service refund"}</span><span>-{formatAmount(refund.subtotal, "$0.00")}</span></div>
-                      {parseAmount(refund.gst) > 0 ? <div className="flex justify-between gap-3 py-2 text-[#6B7280]"><span>{receipt.gst_label}</span><span>-{formatAmount(refund.gst, "$0.00")}</span></div> : null}
+                      {refund.status === "pending" ? <h4 className="py-2 font-bold">Refund pending</h4> : null}
+                      {(refund.items ?? (refund.subtotal ? [{ label: "Refund", amount: refund.subtotal }] : [])).map((line, index) => (
+                        <div key={index} className="flex justify-between gap-3 py-2"><span>{line.label}</span><span>-{formatAmount(line.amount, "$0.00")}</span></div>
+                      ))}
+                      {refund.gst === null || parseAmount(refund.gst) > 0 ? (
+                        <div className="flex justify-between gap-3 py-2 text-[#6B7280]">
+                          <span>{receipt.gst_label}</span>
+                          <span>{refund.gst === null ? "Pending review" : `-${formatAmount(refund.gst, "$0.00")}`}</span>
+                        </div>
+                      ) : null}
                       <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>Refund total</span><span>-{formatAmount(refund.total, "$0.00")}</span></div>
                     </div>
                   ))}

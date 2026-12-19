@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, MembershipCard, Checkbox, BrownOutlineButton, AccordionChevron, AccordionPanel, type FeatureItem } from "@/components/common";
 import { useBookingStore } from "./bookingStore";
+import { useAccountStore } from "@/components/account/accountStore";
 import { useAuthStore } from "@/components/auth/authStore";
 import { cn } from "@/components/ui/utils";
 import {
@@ -19,6 +20,8 @@ import { EstimationPriceSummary } from "@/components/booking/EstimationPriceSumm
 import {
   formatCouponCategory,
   getCouponDisplayName,
+  getNextMembershipCoupon,
+  isUsableBookingCoupon,
   getGeneralCouponCategory,
   groupCoupons,
   selectAppliedBookingCoupons,
@@ -108,6 +111,7 @@ export function Step6() {
     useCashCoupon,
     coupons,
     selectedCouponIds,
+    hasHandledNonCashCouponDefaults,
     selectedTimeSlots,
     setCurrentStep,
     loadCoupons,
@@ -121,8 +125,6 @@ export function Step6() {
     setUseMembership,
     setMembershipPlanId,
     setUseMembershipDiscount,
-    setUseCashCoupon,
-    setSelectedCouponIds,
     userInfo,
     getBookingSubmitPayload,
     editingBookingId,
@@ -144,10 +146,12 @@ export function Step6() {
   
   // Check if user is logged in
   const user = useAuthStore((state) => state.user);
+  const membershipInfo = useAccountStore((state) => state.membershipInfo);
+  const isMember = membershipInfo?.is_member ?? (userInfo?.is_member === true);
   const isLoggedIn = userInfo !== null || user !== null;
   const hasMembershipBenefit =
     useMembership ||
-    userInfo?.is_member === true ||
+    isMember ||
     editingHasExistingMembershipBenefit;
   
   // Load coupons when user is logged in
@@ -158,7 +162,7 @@ export function Step6() {
         console.error("Failed to load coupons:", error);
       });
     }
-  }, [isLoggedIn, loadCoupons]);
+  }, [isLoggedIn, loadCoupons, userInfo?.id]);
 
   useEffect(() => {
     loadServices();
@@ -267,16 +271,10 @@ export function Step6() {
     ];
   }, [membershipPlan]);
 
-  // Get discount rate
-  const discountRate = useMemo(() => {
-    if (!membershipPlan || !useMembershipDiscount) {
-      return 1;
-    }
-    const rate = typeof membershipPlan.discount_rate === "string"
-      ? parseFloat(membershipPlan.discount_rate)
-      : membershipPlan.discount_rate;
-    return rate;
-  }, [membershipPlan, useMembershipDiscount]);
+  const newMembershipPurchase = isNewMembershipPurchase(useMembership, isMember || editingHasExistingMembershipBenefit);
+
+  const planRate = isMember ? membershipInfo?.discount_rate : newMembershipPurchase ? membershipPlan?.discount_rate : null;
+  const discountRate = useMembershipDiscount ? Number(planRate ?? 1) : 1;
 
   // Calculate prices with discount
   const addOnsPrice = selectedAddOnsDetails.reduce((total, addOn) => total + addOn.price, 0);
@@ -287,15 +285,12 @@ export function Step6() {
   const originalTotal = packagePrice + originalAddOnsPrice + mobileVanServiceAmount + safetyInsuranceAmount;
   
   
-  // Generate virtual Cash credit coupons if user is purchasing membership
-  // This applies both when:
-  // 1. User is not a member and selects membership
-  // 2. User is already a member and selects membership again (renewal)
+  // Show the gift coupons included in this booking’s membership purchase.
   const membershipCashCoupons = useMemo(() => {
-    if (!useMembership || !membershipPlan) {
+    if (!newMembershipPurchase || !membershipPlan) {
       return [];
     }
-    const count = membershipPlan.coupon_count || 5;
+    const count = membershipPlan.coupon_count;
     const amount = typeof membershipPlan.coupon_amount === "string"
       ? parseFloat(membershipPlan.coupon_amount)
       : membershipPlan.coupon_amount;
@@ -325,7 +320,7 @@ export function Step6() {
     });
     
     return virtualCoupons;
-  }, [useMembership, membershipPlan, userInfo?.is_member]);
+  }, [newMembershipPurchase, useMembership, membershipPlan, userInfo?.is_member]);
 
   // Combine real coupons and virtual membership coupons (avoid duplicates)
   const allCoupons = useMemo(() => {
@@ -362,7 +357,7 @@ export function Step6() {
     const eligibleCoupons = allCoupons.filter((coupon) => {
       if (seenIds.has(coupon.id)) return false;
       seenIds.add(coupon.id);
-      return coupon.id < 0 ? coupon.status === "pending" : coupon.status === "active";
+      return coupon.id < 0 ? coupon.status === "pending" : isUsableBookingCoupon(coupon);
     });
     const { general: generalCoupons, special: specialCoupons } = groupCoupons(eligibleCoupons);
     
@@ -507,135 +502,39 @@ export function Step6() {
   }, [allCoupons, useMembership]);
 
 
-  // Get default selected general coupon (closest to expiration)
-  const getDefaultGeneralCoupon = (category: string): number | null => {
-    const categoryCoupons = couponGroups.general.filter((c) => {
-      if (category === "cash") {
-        return (
-          c.category === "cash" || 
-          c.type === "cash" || 
-          c.type === "membership" ||
-          c.type === "membership_gift" || // membership_gift should be in cash category
-          c.type === "invitee_gift" ||
-          c.category === "invitee_gift"
-        );
-      }
-      if (category === "invite") {
-        return c.category === "invite" || c.type === "invite";
-      }
-      return false;
-    });
-    return categoryCoupons.length > 0 ? categoryCoupons[0].id : null;
-  };
-
-  // Track the last coupon data hash to detect when coupons actually change (not just state updates)
-  const lastCouponsHashRef = useRef<string>("");
-
-  // Auto-select default coupons (both general and special) when coupons are loaded
-  useEffect(() => {
-    if (editingBookingId !== null) return;
-    // Only run if coupons are loaded (not loading and has coupons, or loading finished)
-    if (isLoadingCoupons) {
-      return; // Wait for coupons to load
-    }
-    
-    // Don't run if no coupons available
-    if ((!Array.isArray(coupons) || coupons.length === 0) && couponGroups.general.length === 0 && couponGroups.special.length === 0) {
-      return;
-    }
-    
-    // Create a hash of current coupon data to detect actual data changes
-    const couponsHash = JSON.stringify({
-      generalCount: couponGroups.general.length,
-      specialCount: couponGroups.special.length,
-      couponIds: Array.isArray(coupons) ? coupons.map(c => c.id).sort() : [],
-    });
-    
-    console.log('[Auto-select check]', {
-      isLoadingCoupons,
-      couponsCount: Array.isArray(coupons) ? coupons.length : 0,
-      generalCount: couponGroups.general.length,
-      specialCount: couponGroups.special.length,
-      currentHash: couponsHash,
-      lastHash: lastCouponsHashRef.current,
-      selectedCouponIds,
-    });
-    
-    // Only auto-select when coupon data actually changes (not on every state update)
-    if (lastCouponsHashRef.current === couponsHash) {
-      console.log('[Auto-select check] Skipping - hash unchanged');
-      return;
-    }
-    
-    console.log('[Auto-select check] Hash changed, proceeding with auto-select');
-    lastCouponsHashRef.current = couponsHash;
-    
-    const newSelectedIds = [...selectedCouponIds];
-    let hasChanges = false;
-    
-    // Auto-select general coupons (closest to expiration)
-    const cashDefault = getDefaultGeneralCoupon("cash");
-    const inviteDefault = getDefaultGeneralCoupon("invite");
-    
-    if (useCashCoupon && cashDefault && !newSelectedIds.includes(cashDefault)) {
-      newSelectedIds.push(cashDefault);
-      hasChanges = true;
-    }
-    if (inviteDefault && !newSelectedIds.includes(inviteDefault)) {
-      newSelectedIds.push(inviteDefault);
-      hasChanges = true;
-    }
-    
-    // Auto-select special coupons (special_gift should be checked by default)
-    // Only select if the coupon exists and is active
-    couponGroups.special.forEach((group) => {
-      // Only auto-select for "special_gift" group
-      if (group.groupKey === "special_gift" && group.coupons.length > 0) {
-        // Find the best active coupon (status === "active")
-        const activeCoupons = group.coupons.filter((c) => c.status === "active");
-        if (activeCoupons.length > 0) {
-          const bestCoupon = activeCoupons[0]; // Already sorted: expiring soon first, then earliest valid_from
-          if (bestCoupon && !newSelectedIds.includes(bestCoupon.id)) {
-            console.log('[Auto-select Special gift]', {
-              bestCouponId: bestCoupon.id,
-              status: bestCoupon.status,
-              currentSelectedIds: selectedCouponIds,
-              newSelectedIds: [...newSelectedIds, bestCoupon.id],
-            });
-            newSelectedIds.push(bestCoupon.id);
-            hasChanges = true;
-          }
-        } else {
-          console.log('[Auto-select Special gift] No active coupons found', {
-            totalCoupons: group.coupons.length,
-            couponStatuses: group.coupons.map(c => ({ id: c.id, status: c.status })),
-          });
-        }
-      }
-    });
-    
-    if (hasChanges) {
-      console.log('[Auto-select coupons] Setting selected coupon IDs:', newSelectedIds);
-      const { setSelectedCouponIds } = useBookingStore.getState();
-      setSelectedCouponIds(newSelectedIds);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingBookingId, isLoadingCoupons, Array.isArray(coupons) ? coupons.length : 0, couponGroups.general.length, couponGroups.special.length, useCashCoupon]); // Re-run when coupons are loaded or change
+  const cashCoupons = couponGroups.generalGroups.find(({ category }) => category === "cash")?.coupons;
+  const cashDefault = (isMember ? getNextMembershipCoupon(coupons)?.id : undefined) ?? cashCoupons?.[0]?.id;
+  const inviteDefault = couponGroups.generalGroups.find(({ category }) => category === "invite")?.coupons[0]?.id;
+  const specialDefault = couponGroups.special
+    .find(({ groupKey }) => groupKey === "special_gift")?.coupons.find(({ status }) => status === "active")?.id;
 
   useEffect(() => {
-    if (useCashCoupon) return;
+    if (isLoadingCoupons) return;
 
-    const cashCouponIds = couponGroups.generalGroups
-      .filter((group) => group.category === "cash")
-      .flatMap((group) => group.coupons.map((coupon) => coupon.id));
+    const nextIds = [...selectedCouponIds];
 
-    if (cashCouponIds.length === 0) return;
-
-    const filteredIds = selectedCouponIds.filter((couponId) => !cashCouponIds.includes(couponId));
-    if (filteredIds.length !== selectedCouponIds.length) {
-      setSelectedCouponIds(filteredIds);
+    if (editingBookingId === null && useCashCoupon && cashDefault !== undefined &&
+        !cashCoupons?.some((coupon) => nextIds.includes(coupon.id))) {
+      nextIds.push(cashDefault);
     }
-  }, [couponGroups.generalGroups, selectedCouponIds, setSelectedCouponIds, useCashCoupon]);
+
+    // Store the default selection on the booking draft so Back/Continue preserves overrides.
+    const initializeDefaults = editingBookingId === null && !hasHandledNonCashCouponDefaults &&
+      (inviteDefault !== undefined || specialDefault !== undefined);
+    if (initializeDefaults) {
+      for (const id of [inviteDefault, specialDefault]) {
+        if (id !== undefined && !nextIds.includes(id)) nextIds.push(id);
+      }
+    }
+
+    if (initializeDefaults || nextIds.length !== selectedCouponIds.length) {
+      useBookingStore.setState({
+        selectedCouponIds: nextIds,
+        hasHandledNonCashCouponDefaults: hasHandledNonCashCouponDefaults || initializeDefaults,
+      });
+    }
+  }, [cashCoupons, cashDefault, editingBookingId, hasHandledNonCashCouponDefaults, inviteDefault,
+    isLoadingCoupons, selectedCouponIds, specialDefault, useCashCoupon]);
 
   // Handle special coupon selection (radio - only one per group)
   const handleSpecialCouponSelect = (couponId: number, groupKey: string) => {
@@ -651,13 +550,12 @@ export function Step6() {
     setSelectedCouponIds([...filteredIds, couponId]);
   };
 
-  const newMembershipPurchase = isNewMembershipPurchase(useMembership, Boolean(userInfo?.is_member || editingHasExistingMembershipBenefit));
   const eligibleCoupons = selectedCouponIds
     .map((id) => allCoupons.find((coupon) => coupon.id === id))
     .filter((coupon): coupon is NonNullable<typeof coupon> => Boolean(coupon))
     .filter((coupon) => coupon.id < 0
       ? newMembershipPurchase
-      : coupon.status === "active" && ["gift", "birthday", "custom", "membership_gift"].some((type) => coupon.category === type || coupon.type === type));
+      : isUsableBookingCoupon(coupon) && ["gift", "birthday", "custom", "membership_gift"].some((type) => coupon.category === type || coupon.type === type));
   const appliedCoupons = selectAppliedBookingCoupons(eligibleCoupons);
   const couponDiscount = appliedCoupons.reduce((total, coupon) => total + Number(coupon.amount), 0);
   const displayPrice = calculateBookingDisplayPrice({
@@ -725,8 +623,7 @@ export function Step6() {
     setUseMembership(false);
     setMembershipPlanId(null);
     setUseMembershipDiscount(false);
-    setSelectedCouponIds(remainingCouponIds);
-    setUseCashCoupon(remainingCouponIds.length > 0);
+    useBookingStore.setState({ selectedCouponIds: remainingCouponIds, useCashCoupon: false });
   };
 
   // Handle proceed to payment
@@ -1126,7 +1023,7 @@ export function Step6() {
       </div>
 
       {/* Annual membership card */}
-      {useMembership && membershipPlan && (
+      {newMembershipPurchase && membershipPlan && (
         <div className="relative flex w-full shrink-0 flex-col items-start overflow-hidden rounded-[calc(12*var(--px393))] bg-[#6e3d81] p-[calc(24*var(--px393))] shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)] sm:rounded-xl sm:p-6">
           {/* Decorative background circles */}
           <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[74px] left-1/2 top-[43px]" style={{ transform: 'translateX(calc(-50% - 30px))' }} />
@@ -1314,14 +1211,9 @@ export function Step6() {
                   }, 0);
                   const categoryText = formatCouponCategory(group.category, uniqueGroupCoupons[0]?.type);
                   
-                  // Find the best coupon to use (prefer real coupons, closest to expiration)
-                  // If no real coupons, use the first virtual coupon
-                  const bestCoupon = realCoupons.length > 0 
-                    ? realCoupons[0] // Already sorted by expiration date
-                    : virtualCoupons.length > 0
-                    ? virtualCoupons[0] // Use first virtual coupon if no real coupons
-                    : null;
-                  
+                  const defaultCouponId = group.category === "cash" ? cashDefault : inviteDefault;
+                  const bestCoupon = uniqueCoupons.find((coupon) => coupon.id === defaultCouponId);
+
                   // Check if any coupon from this category is selected
                   const hasSelectedCoupon = uniqueCoupons.some((c) => selectedCouponIds.includes(c.id));
 
@@ -1337,26 +1229,24 @@ export function Step6() {
                   
                   // Handle category checkbox toggle
                   const handleCategoryToggle = (checked: boolean) => {
-                    const { setSelectedCouponIds } = useBookingStore.getState();
-                    const currentIds = [...selectedCouponIds];
-                    // Include both real coupons (id > 0) and virtual coupons (id < 0) from this category
-                    const categoryCouponIds = uniqueCoupons.map(c => c.id);
+                    const selectedCoupon = checked ? bestCoupon : undefined;
+                    const nextIds = selectedCouponIds.filter((id) => !uniqueCoupons.some((coupon) => coupon.id === id));
+                    if (selectedCoupon) nextIds.push(selectedCoupon.id);
 
-                    if (checked && bestCoupon) {
-                      // Select the best coupon: remove other coupons from this category first, then add the best one
-                      const filteredIds = currentIds.filter((id) => !categoryCouponIds.includes(id));
-                      setSelectedCouponIds([...filteredIds, bestCoupon.id]);
-                    } else if (!checked) {
-                      // Deselect all coupons from this category by removing them from selectedCouponIds
-                      setSelectedCouponIds(currentIds.filter((id) => !categoryCouponIds.includes(id)));
-                    }
+                    // A real cash credit for a non-member doesn't opt them into membership.
+                    const syncCashPreference = group.category === "cash" &&
+                      (!selectedCoupon || isMember || selectedCoupon.id < 0);
+                    useBookingStore.setState({
+                      selectedCouponIds: nextIds,
+                      useCashCoupon: syncCashPreference ? Boolean(selectedCoupon) : useCashCoupon,
+                    });
                   };
 
                   return (
                     <div key={group.category} className="flex items-center justify-between relative shrink-0 w-full">
                       <Checkbox
                         checked={hasSelectedCoupon}
-                        onCheckedChange={(checked) => handleCategoryToggle(checked)}
+                        onCheckedChange={handleCategoryToggle}
                         label={remainingCount > 0 ? `${categoryText} (${remainingCount} left)` : categoryText}
                         containerClassName="relative shrink-0"
                       />

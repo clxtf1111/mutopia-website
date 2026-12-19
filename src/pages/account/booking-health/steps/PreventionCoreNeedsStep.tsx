@@ -465,7 +465,7 @@ function UploadSection({
   onRemove: (id: string) => void;
 }) {
   return (
-    <div className="space-y-[14px]">
+    <div role="group" aria-label={label} className="space-y-[14px]">
       <FieldTitle>{label}</FieldTitle>
       <div className="space-y-3">
         <p className="font-comfortaa text-[14px] font-normal leading-[22.75px] text-black">{helper}</p>

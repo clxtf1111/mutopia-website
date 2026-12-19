@@ -90,8 +90,8 @@ describe("BookingHealthInfo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add more" }));
     fireEvent.change(screen.getByLabelText("Add neighborhood"), { target: { value: "Burnaby" } });
     fireEvent.keyDown(screen.getByLabelText("Add neighborhood"), { key: "Enter" });
-    fireEvent.change(screen.getByLabelText("Bathing interval"), { target: { value: "30" } });
-    fireEvent.change(screen.getByLabelText("Grooming interval"), { target: { value: "45" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Bathing: Every" }), { target: { value: "30" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Grooming: Every" }), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "Next: Prevention & Core needs" }));
     expect((await screen.findAllByText("Prevention & Core needs")).length).toBeGreaterThan(0);
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
@@ -144,7 +144,9 @@ describe("BookingHealthInfo", () => {
         name: "Max",
         health_questionnaire: {
           lifestyle: { neighborhoods: ["Burnaby"] },
-          prevention: {},
+          prevention: {
+            vaccinationHistory: [{ id: "rabies", date: "2026-02-30", type: "Rabies" }],
+          },
           nutrition: {},
           medical: {},
           clinical: {},
@@ -185,8 +187,8 @@ describe("BookingHealthInfo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add more" }));
     fireEvent.change(screen.getByLabelText("Add neighborhood"), { target: { value: "Burnaby" } });
     fireEvent.keyDown(screen.getByLabelText("Add neighborhood"), { key: "Enter" });
-    fireEvent.change(screen.getByLabelText("Bathing interval"), { target: { value: "30" } });
-    fireEvent.change(screen.getByLabelText("Grooming interval"), { target: { value: "45" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Bathing: Every" }), { target: { value: "30" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Grooming: Every" }), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "Next: Prevention & Core needs" }));
 
     expect(await screen.findByText("Prevention & Core needs")).toBeInTheDocument();
@@ -195,20 +197,23 @@ describe("BookingHealthInfo", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     expect(screen.getByLabelText("Microchip number (optional)")).toBeInTheDocument();
-    const vaccinationSection = screen.getByText("Vaccination history").closest("div.space-y-\\[14px\\].pt-\\[14px\\]") as HTMLElement | null;
-    expect(vaccinationSection).not.toBeNull();
-    if (!vaccinationSection) {
-      throw new Error("Vaccination history section not found");
-    }
+    const vaccinationSection = within(screen.getByRole("group", { name: "Vaccination history" }));
+    expect(vaccinationSection.getByLabelText("Date:")).toHaveValue("");
+    expect(vaccinationSection.getByLabelText("Type:")).toHaveValue("Rabies");
 
-    fireEvent.change(within(vaccinationSection).getByLabelText("Date:"), { target: { value: "2026-07-01" } });
-    fireEvent.change(within(vaccinationSection).getByLabelText("Type:"), { target: { value: "Rabies" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add more vaccination" }));
+    fireEvent.change(vaccinationSection.getByLabelText("Date:"), { target: { value: "2026-02-30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next: Nutrition & Digestion" }));
+    expect(toast.error).toHaveBeenCalledWith("Enter a valid vaccination date (YYYY-MM-DD).");
+    expect(screen.getByRole("group", { name: "Vaccination history" })).toBeInTheDocument();
 
-    fireEvent.change(within(vaccinationSection).getByLabelText("Date 2:"), { target: { value: "2026-07-02" } });
-    fireEvent.change(within(vaccinationSection).getByLabelText("Type 2:"), { target: { value: "DHPP" } });
-    expect(within(vaccinationSection).getByDisplayValue("2026-07-02")).toBeInTheDocument();
-    expect(within(vaccinationSection).getByDisplayValue("DHPP")).toBeInTheDocument();
+    fireEvent.change(vaccinationSection.getByLabelText("Date:"), { target: { value: "2026-07-01" } });
+    fireEvent.change(vaccinationSection.getByLabelText("Type:"), { target: { value: "Rabies" } });
+    fireEvent.click(vaccinationSection.getByRole("button", { name: "Add more" }));
+
+    fireEvent.change(vaccinationSection.getByLabelText("Date 2:"), { target: { value: "2026-07-02" } });
+    fireEvent.change(vaccinationSection.getByLabelText("Type 2:"), { target: { value: "DHPP" } });
+    expect(vaccinationSection.getByDisplayValue("2026-07-02")).toBeInTheDocument();
+    expect(vaccinationSection.getByDisplayValue("DHPP")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "No" }));
     expect(screen.queryByLabelText("Microchip number (optional)")).not.toBeInTheDocument();

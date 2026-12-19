@@ -570,7 +570,7 @@ export interface BookingReceiptOut {
     gst: string;
     total: string;
     created_at: string;
-    refunds: Array<{ id: number; status: "paid" | "pending"; reason: string; subtotal: string; gst: string; total: string; created_at: string }>;
+    refunds: Array<{ id: number; status: "paid" | "pending"; reason: string; items?: Array<{ label: string; amount: string }>; subtotal: string | null; gst: string | null; total: string; created_at: string }>;
   }>;
   methods: Array<{ id: number; brand: string; last4: string }>;
 }
@@ -622,6 +622,7 @@ export interface BookingDetailOut {
   status: string;
   hero_stage?: "handover_checkout" | "service_completed" | null;
   has_health_report?: boolean;
+  health_report_id?: number | null;
   tip_status?: "not_tipped" | "processing" | "succeeded" | "failed";
   tip_decision?: "" | "tipped" | "declined" | "system_closed";
   can_review?: boolean;
@@ -669,6 +670,7 @@ export interface BookingDetailOut {
   deposit_amount: number | string;
   final_amount: number | string;
   refunded_amount?: number | string;
+  cancellation_refund_status?: "pending" | "failed" | null;
   refund_breakdown?: Record<string, number | string>[];
   payments?: BookingPaymentOut[];
   adjustments?: BookingAdjustmentOut[];
@@ -1067,6 +1069,7 @@ export interface MembershipInfoOut {
   end_at?: string | null;
   plan_id?: number | null;
   plan_name?: string | null;
+  discount_rate?: number | string | null;
   gift_coupons_remaining?: number; // default: 0
   last_payment_fee?: number | string | null;
   last_payment_gst?: number | string | null;
@@ -1976,6 +1979,7 @@ export interface GroomerCheckUpCheckoutOut {
   amount: number | string;
   status: "payment_required" | "no_change" | string;
   final_amount?: number | string | null;
+  display_items?: BookingAdjustmentOut["display_items"];
   payment_url?: string | null;
   session_id?: string | null;
   payment_id?: number | null;

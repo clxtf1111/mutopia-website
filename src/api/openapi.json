@@ -2713,7 +2713,21 @@
         "operationId": "api_groomer_portal_cash_out",
         "summary": "Cash Out",
         "parameters": [],
-        "responses": { "200": { "description": "OK" } },
+        "responses": {
+          "200": { "description": "OK" },
+          "503": {
+            "description": "Cash out is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["code", "error"],
+                  "properties": { "code": { "type": "string" }, "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
         "tags": ["groomer-portal"],
         "requestBody": {
           "content": {
@@ -5197,7 +5211,31 @@
         "properties": {
           "created_at": { "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }], "title": "Created At" },
           "groomer_name": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Groomer Name" },
-          "receipt": { "anyOf": [{ "additionalProperties": true, "type": "object" }, { "type": "null" }], "title": "Receipt" },
+          "receipt": {
+            "anyOf": [{
+              "type": "object",
+              "properties": {
+                "groups": { "type": "array", "items": {
+                  "type": "object",
+                  "properties": {
+                    "refunds": { "type": "array", "items": {
+                      "type": "object",
+                      "properties": {
+                        "gst": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "subtotal": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "items": { "type": "array", "items": {
+                          "type": "object",
+                          "properties": { "label": { "type": "string" }, "amount": { "type": "string" } },
+                          "required": ["label", "amount"]
+                        } }
+                      }
+                    } }
+                  }
+                } }
+              }
+            }, { "type": "null" }],
+            "title": "Receipt"
+          },
           "id": { "title": "Id", "type": "integer" },
           "pet_id": { "anyOf": [{ "type": "integer" }, { "type": "null" }], "title": "Pet Id" },
           "status": { "title": "Status", "type": "string" },
@@ -5209,6 +5247,11 @@
             "default": false,
             "title": "Has Health Report",
             "type": "boolean"
+          },
+          "health_report_id": {
+            "anyOf": [{ "type": "integer" }, { "type": "null" }],
+            "default": null,
+            "title": "Health Report Id"
           },
           "tip_status": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
@@ -5936,6 +5979,10 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Plan Name"
           },
+          "discount_rate": {
+            "anyOf": [{ "type": "number" }, { "type": "string" }, { "type": "null" }],
+            "title": "Discount Rate"
+          },
           "gift_coupons_remaining": {
             "default": 0,
             "title": "Gift Coupons Remaining",
@@ -6546,6 +6593,11 @@
             "title": "Amount"
           },
           "status": { "title": "Status", "type": "string" },
+          "display_items": {
+            "items": { "additionalProperties": { "type": "string" }, "type": "object" },
+            "title": "Display Items",
+            "type": "array"
+          },
           "final_amount": {
             "anyOf": [
               { "type": "number" },

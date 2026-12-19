@@ -54,6 +54,33 @@ function buildLegacyHealthFields(
   };
 }
 
+function isValidVaccinationDate(value: string): boolean {
+  if (value === "") return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function hasInvalidVaccinationDate(questionnaire: BookingHealthQuestionnaire): boolean {
+  return questionnaire.prevention.vaccinationHistory.some(({ date }) => !isValidVaccinationDate(date));
+}
+
+function restoreHealthForm(input: unknown): BookingHealthQuestionnaire {
+  const draft = normalizeQuestionnaire(input);
+  let hasInvalidDate = false;
+  draft.prevention.vaccinationHistory = draft.prevention.vaccinationHistory
+    .filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry))
+    .map((entry) => {
+      if (isValidVaccinationDate(entry.date)) return entry;
+      hasInvalidDate = true;
+      return { ...entry, date: "" };
+    });
+  if (hasInvalidDate) {
+    toast.error("Invalid vaccination dates will be cleared when you save. Add replacements in Prevention & Core needs.");
+  }
+  return draft;
+}
+
 function getLifestyleStepIssues(
   questionnaire: BookingHealthQuestionnaire
 ): string[] {
@@ -114,7 +141,7 @@ export default function BookingHealthInfo() {
           if (cancelled) return;
           setPassportPetName(pet.name);
           setSavedProgress(passport.progress);
-          setQuestionnaire(normalizeQuestionnaire(passport.questionnaire));
+          setQuestionnaire(restoreHealthForm(passport.questionnaire));
           setIsLoading(false);
         })
         .catch(() => { toast.error("Failed to load care passport."); navigate(`/account/pets?pet=${passportPetId}`); });
@@ -139,7 +166,7 @@ export default function BookingHealthInfo() {
           unknown
         >;
         setDetail(bookingDetail);
-        setQuestionnaire(normalizeQuestionnaire(snapshot.health_questionnaire));
+        setQuestionnaire(restoreHealthForm(snapshot.health_questionnaire));
       } catch (error) {
         console.error("Failed to load booking health info:", error);
         if (!cancelled) {
@@ -184,6 +211,10 @@ export default function BookingHealthInfo() {
     page = currentStep
   ) => {
     if (!detail && !isPassport) return false;
+    if (hasInvalidVaccinationDate(nextQuestionnaire)) {
+      toast.error("Enter a valid vaccination date (YYYY-MM-DD).");
+      return false;
+    }
     if (!canSubmit) {
       console.log("[health-form] submit blocked: booking not editable", {
         bookingStatus: detail?.status ?? null,
@@ -270,6 +301,10 @@ export default function BookingHealthInfo() {
   }
 
   const handleNext = async () => {
+    if (!isPassport && currentStep === 1 && hasInvalidVaccinationDate(questionnaire)) {
+      toast.error("Enter a valid vaccination date (YYYY-MM-DD).");
+      return;
+    }
     if (currentStep === 0 && lifestyleStepIssues.length > 0) {
       if (isPassport && savedProgress > 0) await handleSubmit(questionnaire, 0);
       toast.error(`Please complete: ${lifestyleStepIssues.join(", ")}`);
