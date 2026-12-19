@@ -9,6 +9,7 @@ import HowItWorks from "@/pages/HowItWorks";
 import PaymentSuccess from "@/pages/PaymentSuccess";
 import PaymentFail from "@/pages/PaymentFail";
 import Companion from "@/pages/account/Companion";
+import PetCompanionPreview from "@/pages/account/PetCompanionPreview";
 import CareHistoryPreview from "@/pages/account/CareHistoryPreview";
 import LocalOffers from "@/pages/account/LocalOffers";
 import StoreQR from "@/pages/StoreQR";
@@ -60,7 +61,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "preview/pet-companion",
-        element: isPreviewEnvironment ? <Companion previewMode /> : <Navigate to="/" replace />,
+        element: isPreviewEnvironment ? <PetCompanionPreview /> : <Navigate to="/" replace />,
       },
       {
         path: "preview/medical-visit",
