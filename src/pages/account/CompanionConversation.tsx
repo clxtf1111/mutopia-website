@@ -111,7 +111,7 @@ function getSteps(scenario: CompanionScenario, petName: string, pets: PetOut[], 
     const steps: Step[] = [
     { id: "receipt", field: "Receipt or order image", prompt: "Want to add a receipt photo or online order screenshot first? You can skip it and just tell me what you bought.", kind: "upload", optional: true, accept: "image/jpeg,image/png,image/webp", placeholder: "Add receipt photo" },
     { id: "purchase", field: "Purchase", prompt: "What did you buy or pay for? A few words is enough.", kind: "text", optional: Boolean(answers.receipt), placeholder: "Food, a vet visit, a toy…" },
-    { id: "amount", field: "Amount", prompt: "What was the total in Canadian dollars? Receipt recognition is not connected yet, so please confirm the amount.", kind: "number", placeholder: "For example, 42.50" },
+    { id: "amount", field: "Amount", prompt: "What was the total in Canadian dollars? If you added a receipt, check the currency and enter the final CAD amount.", kind: "number", placeholder: "For example, 42.50" },
     { id: "spendDate", field: "Purchase date", prompt: "Was that today, or on another date?", kind: "date" },
     { id: "category", field: "Category", prompt: "Which category fits best?", kind: "choice", options: ["Food & treats", "Medical", "Grooming", "Supplies", "Daycare & training", "Other"] },
     { id: "spendPet", field: "Pet", prompt: "Was this for ${petName}, another pet, or shared across the household?", kind: "choice", options: [...pets.map((pet) => pet.name), "Household / multiple pets"] },
@@ -197,6 +197,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
   const [receiptConsentOpen, setReceiptConsentOpen] = useState(false);
   const [receiptOcrApplied, setReceiptOcrApplied] = useState(false);
   const [receiptCurrency, setReceiptCurrency] = useState<string | null>(null);
+  const [receiptSourceAmount, setReceiptSourceAmount] = useState<string | null>(null);
   const [isReadingReceipt, setIsReadingReceipt] = useState(false);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
   const [showSummary, setShowSummary] = useState(false);
@@ -238,6 +239,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
       setReceiptConsentOpen(false);
       setReceiptOcrApplied(false);
       setReceiptCurrency(null);
+      setReceiptSourceAmount(null);
       setMedicalFiles([]);
       setShowSummary(false);
       setSaveMessage("");
@@ -274,6 +276,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
     setReceiptConsentOpen(false);
     setReceiptOcrApplied(false);
     setReceiptCurrency(null);
+    setReceiptSourceAmount(null);
     setIsReadingReceipt(false);
     setMedicalFiles([]);
     setShowSummary(false);
@@ -384,6 +387,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
       setReceiptConsentOpen(true);
       setReceiptOcrApplied(false);
       setReceiptCurrency(null);
+      setReceiptSourceAmount(null);
       setErrorMessage("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
@@ -406,16 +410,19 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
       // This action follows the adjacent disclosure and is the user's per-photo consent.
       const extracted = await extractPetSpendReceipt(receipt, true);
       const categoryLabel = Object.entries(spendingCategoryMap).find(([, value]) => value === extracted.category)?.[0] ?? "Other";
+      const currency = extracted.currency?.trim().toUpperCase() || null;
+      const sourceAmount = extracted.amount?.trim() || null;
       setAnswers((current) => ({
         ...current,
         purchase: extracted.description,
-        amount: extracted.amount ?? "",
+        amount: currency === "CAD" ? sourceAmount ?? "" : "",
         spendDate: extracted.spend_date ?? "",
         category: categoryLabel,
         merchant: extracted.merchant,
         spendPet: pet.name,
       }));
-      setReceiptCurrency(extracted.currency);
+      setReceiptCurrency(currency);
+      setReceiptSourceAmount(sourceAmount);
       setReceiptOcrApplied(true);
       setReceiptConsentOpen(false);
       setCurrentStepId(null);
@@ -579,7 +586,7 @@ export default function CompanionConversation({ pet, pets, previewMode, initialS
             <p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><FileHeart className="size-4" aria-hidden="true" />{scenario === "medical" ? "Medical visit draft" : scenario === "daily" ? "Today’s care note" : scenario === "spending" ? "Spending note" : "Next step"}</p>
             {scenario === "grooming" ? <><p className="text-sm leading-6 text-[#526B57]">{answers.groomingAction}</p>{previewMode ? answers.groomingAction === "See past grooming summaries" ? <Link to={groomingDestination} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">Open Care History<ArrowRight className="size-4" aria-hidden="true" /></Link> : <button type="button" onClick={() => setSaveMessage("Sample action only — booking and QR-code services are not connected to this preview.")} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">{answers.groomingAction === "I’m at a salon now" ? "Open salon QR code" : "Continue"}<ArrowRight className="size-4" aria-hidden="true" /></button> : <Link to={groomingDestination} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-sm font-bold text-white">{answers.groomingAction === "I’m at a salon now" ? "Open salon QR code" : answers.groomingAction === "See past grooming summaries" ? "Open Care History" : "Continue"}<ArrowRight className="size-4" aria-hidden="true" /></Link>}{saveMessage && <p role="status" className="mt-3 text-xs text-[#416B4A]">{saveMessage}</p>}</> : <>
               <p className="mb-3 text-sm font-bold text-[#315B42]">{pet.name} · {scenario === "spending" && receiptOcrApplied && !answers.spendDate ? "Date needs confirmation" : friendlyDate(answers.checkinDate || answers.spendDate || answers.visitDate || today())}</p>
-              {scenario === "spending" && receiptOcrApplied ? <section className="space-y-3 rounded-xl bg-[#F7FBF7] p-3" aria-label="Confirm receipt details"><p className="text-xs leading-5 text-[#58715D]">Check the values read from your receipt before saving. Mutopia has not saved these details yet.</p>{receiptCurrency && receiptCurrency !== "CAD" && <p className="rounded-lg bg-[#FFF6E5] px-3 py-2 text-xs leading-5 text-[#805F20]">The receipt shows {receiptCurrency}. Enter the final amount in CAD after conversion.</p>}<div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">Merchant<input value={answers.merchant ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, merchant: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Total in CAD<input type="number" min="0.01" step="0.01" value={answers.amount ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, amount: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Purchase date<input type="date" max={today()} value={answers.spendDate ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, spendDate: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Category<select value={answers.category ?? "Other"} onChange={(event) => setAnswers((current) => ({ ...current, category: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]">{Object.keys(spendingCategoryMap).map((category) => <option key={category} value={category}>{category}</option>)}</select></label><label className="block text-xs font-semibold text-[#58715D]">Pet (optional)<select value={answers.spendPet ?? pet.name} onChange={(event) => setAnswers((current) => ({ ...current, spendPet: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]"><option value="Household / multiple pets">Household / multiple pets</option>{pets.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label></div><label className="block text-xs font-semibold text-[#58715D]">Items or purchase details<textarea rows={2} value={answers.purchase ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, purchase: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label></section> : <dl className="space-y-2">{completedAnswers.filter(([key]) => !["checkinDate", "spendDate", "visitDate", "receipt", "documents", "spendPet"].includes(key)).map(([key, value]) => <div key={key} className="grid gap-1 border-t border-[#EEF3EE] pt-2 sm:grid-cols-[130px_1fr]"><dt className="text-xs font-semibold capitalize text-[#708173]">{key.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}</dt><dd className="whitespace-pre-wrap text-sm text-[#526B57]">{value}</dd></div>)}</dl>}
+              {scenario === "spending" && receiptOcrApplied ? <section className="space-y-3 rounded-xl bg-[#F7FBF7] p-3" aria-label="Confirm receipt details"><p className="text-xs leading-5 text-[#58715D]">Check the values read from your receipt before saving. Mutopia has not saved these details yet.</p>{receiptCurrency && receiptCurrency !== "CAD" && <p className="rounded-lg bg-[#FFF6E5] px-3 py-2 text-xs leading-5 text-[#805F20]">{receiptSourceAmount ? `The receipt total appears to be ${receiptSourceAmount} ${receiptCurrency}.` : `The receipt currency appears to be ${receiptCurrency}.`} The CAD total is left blank; convert it and confirm the amount before saving.</p>}{!receiptCurrency && receiptSourceAmount && <p className="rounded-lg bg-[#FFF6E5] px-3 py-2 text-xs leading-5 text-[#805F20]">The receipt total appears to be {receiptSourceAmount}, but its currency could not be identified. The CAD total is left blank; confirm it before saving.</p>}<div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">Merchant<input value={answers.merchant ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, merchant: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Total in CAD<input type="number" min="0.01" step="0.01" value={answers.amount ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, amount: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Purchase date<input type="date" max={today()} value={answers.spendDate ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, spendDate: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label><label className="block text-xs font-semibold text-[#58715D]">Category<select value={answers.category ?? "Other"} onChange={(event) => setAnswers((current) => ({ ...current, category: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]">{Object.keys(spendingCategoryMap).map((category) => <option key={category} value={category}>{category}</option>)}</select></label><label className="block text-xs font-semibold text-[#58715D]">Pet (optional)<select value={answers.spendPet ?? pet.name} onChange={(event) => setAnswers((current) => ({ ...current, spendPet: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]"><option value="Household / multiple pets">Household / multiple pets</option>{pets.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label></div><label className="block text-xs font-semibold text-[#58715D]">Items or purchase details<textarea rows={2} value={answers.purchase ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, purchase: event.target.value }))} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm font-normal text-[#3D5142]" /></label></section> : <dl className="space-y-2">{completedAnswers.filter(([key]) => !["checkinDate", "spendDate", "visitDate", "receipt", "documents", "spendPet"].includes(key)).map(([key, value]) => <div key={key} className="grid gap-1 border-t border-[#EEF3EE] pt-2 sm:grid-cols-[130px_1fr]"><dt className="text-xs font-semibold capitalize text-[#708173]">{key.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}</dt><dd className="whitespace-pre-wrap text-sm text-[#526B57]">{value}</dd></div>)}</dl>}
               {(receipt || medicalFiles.length > 0) && <p className="mt-3 flex items-center gap-1.5 text-xs text-[#58715D]"><Paperclip className="size-3.5" aria-hidden="true" />{[receipt?.name, ...medicalFiles.map((file) => file.name)].filter(Boolean).join(" · ")}</p>}
               {scenario === "medical" && <p className="mt-3 rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs leading-5 text-[#58715D]">This is your note of what happened. Clinic diagnoses and instructions stay attributed to the veterinarian’s source documents.</p>}
               {saveMessage && <p role="status" className="mt-3 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs leading-5 text-[#416B4A]">{saveMessage}</p>}
