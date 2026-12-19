@@ -1416,41 +1416,36 @@ export default function PetCompanionPreview() {
           )}
         </main>
 
-        {/* COLLAPSIBLE RECORD & ON-DEMAND TOOLS DRAWER (Closed by default) */}
+        {/* COLLAPSIBLE RECORD & ON-DEMAND TOOLS DRAWER (Full-screen on mobile; right side panel on lg+) */}
         {drawerOpen && (
-          <>
-            <div
-              onClick={() => setDrawerOpen(false)}
-              className="fixed inset-0 bg-[#352D2A]/30 z-30 lg:hidden"
-              aria-hidden="true"
-            />
-            <aside className="fixed lg:static inset-x-0 bottom-0 lg:inset-auto max-h-[82vh] lg:max-h-none lg:w-[360px] bg-white border-t lg:border-t-0 lg:border-l border-[#DECFC7] rounded-t-3xl lg:rounded-none z-40 flex flex-col shrink-0 shadow-2xl lg:shadow-none">
-              <div className="px-5 py-4 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0">
-                <div>
-                  <h2 className="pcp-brand-font text-sm font-bold text-[#352D2A]">{petName}’s Record</h2>
-                  <p className="text-xs text-[#8B6357] mt-0.5">Extracted from chat · History folded below</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  {started && (
-                    <button
-                      type="button"
-                      onClick={() => resetSession()}
-                      className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF7F4] border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      <span>Reset</span>
-                    </button>
-                  )}
+          <aside className="fixed inset-0 h-[100dvh] w-full lg:static lg:inset-auto lg:h-auto lg:w-[360px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-40 flex flex-col shrink-0">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0 bg-[#FAF7F4]/90 lg:bg-white">
+              <div>
+                <h2 className="pcp-brand-font text-sm font-bold text-[#352D2A]">{petName}’s Record</h2>
+                <p className="text-xs text-[#8B6357] mt-0.5">Extracted from chat · History folded below</p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {started && (
                   <button
                     type="button"
-                    onClick={() => setDrawerOpen(false)}
-                    className="w-8 h-8 rounded-full hover:bg-[#FAF7F4] text-[#8B6357] flex items-center justify-center cursor-pointer"
-                    aria-label="Close record drawer"
+                    onClick={() => resetSession()}
+                    className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
                   >
-                    <X className="w-4 h-4" aria-hidden="true" />
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    <span>Reset</span>
                   </button>
-                </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="inline-flex items-center gap-1 px-2.5 lg:px-0 lg:w-8 h-8 rounded-full bg-white lg:bg-transparent border border-[#DECFC7] lg:border-0 hover:bg-[#FAF7F4] text-[#8B6357] justify-center text-xs font-semibold cursor-pointer"
+                  aria-label="Close record drawer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                  <span className="lg:hidden">Close</span>
+                </button>
               </div>
+            </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {/* 1. Today's Captured Check-in */}
@@ -1759,7 +1754,6 @@ export default function PetCompanionPreview() {
                 </p>
               </div>
             </aside>
-          </>
         )}
       </div>
     </div>
