@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import GroomerEarningsPage from "./GroomerEarningsPage";
 import { toast } from "sonner";
+import { HttpError } from "@/lib/http";
 import {
   getGroomerEarningTransactions,
   getGroomerEarningsSummary,
@@ -157,7 +158,7 @@ describe("GroomerEarningsPage", () => {
     expect(screen.getByText("Fee: 1.5%")).toBeInTheDocument();
   });
 
-  it("cashes out and refreshes the page state", async () => {
+  it("shows a temporary cash out failure and refreshes after a manual retry", async () => {
     vi.mocked(getGroomerEarningsSummary)
       .mockResolvedValueOnce({
         available: "840.50",
@@ -196,7 +197,9 @@ describe("GroomerEarningsPage", () => {
           },
         ],
       });
-    vi.mocked(groomerCashOut).mockResolvedValue({
+    const failureMessage = "Cash out is temporarily unavailable. You weren't charged. Please try again later.";
+    vi.mocked(groomerCashOut).mockRejectedValueOnce(new HttpError(failureMessage, 503, "Service Unavailable"));
+    vi.mocked(groomerCashOut).mockResolvedValueOnce({
       ok: true,
       cash_out_request_id: 9,
       amount: "840.50",
@@ -213,8 +216,15 @@ describe("GroomerEarningsPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /cash out now/i }));
 
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(failureMessage));
+    expect(groomerCashOut).toHaveBeenCalledTimes(1);
+    expect(getGroomerEarningsSummary).toHaveBeenCalledTimes(1);
+    const retryButton = screen.getByRole("button", { name: /cash out now/i });
+    expect(retryButton).toBeEnabled();
+    fireEvent.click(retryButton);
+
     await waitFor(() => {
-      expect(groomerCashOut).toHaveBeenCalledWith({ amount: "840.50" });
+      expect(groomerCashOut).toHaveBeenNthCalledWith(2, { amount: "840.50" });
     });
     expect(await screen.findByText("$0.00")).toBeInTheDocument();
     expect(screen.getByText("-$840.50")).toBeInTheDocument();

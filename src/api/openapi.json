@@ -2713,7 +2713,21 @@
         "operationId": "api_groomer_portal_cash_out",
         "summary": "Cash Out",
         "parameters": [],
-        "responses": { "200": { "description": "OK" } },
+        "responses": {
+          "200": { "description": "OK" },
+          "503": {
+            "description": "Cash out is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["code", "error"],
+                  "properties": { "code": { "type": "string" }, "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
         "tags": ["groomer-portal"],
         "requestBody": {
           "content": {
