@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 const imgIcon = "/images/logo.png";
 import { Icon } from "@/components/common/Icon";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -20,8 +20,9 @@ import { STORAGE_KEYS } from "@/lib/storageKeys";
 import NotificationsPopover from "./NotificationsPopover";
 import AccountDropdown from "./AccountDropdown";
 import BaseAccountHeaderShell from "./BaseAccountHeaderShell";
+import { GlobalPetSwitcher } from "./GlobalPetSwitcher";
 
-function Logo() {
+function Logo({ hideWordmarkOnMobile = false }: { hideWordmarkOnMobile?: boolean }) {
   return (
     <div className="h-[35px] relative shrink-0" data-name="Logo">
       <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10.5px] h-[35px] items-center relative w-full">
@@ -33,7 +34,7 @@ function Logo() {
           />
           <div className="bg-clip-padding border-0 border-transparent border-solid h-[39px] w-[35px]" />
         </div>
-        <div className="relative shrink-0" data-name="Mutopia">
+        <div className={`relative shrink-0 ${hideWordmarkOnMobile ? "hidden sm:block" : ""}`} data-name="Mutopia">
           <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10px] items-center justify-center relative">
             <p className="font-comfortaa font-bold leading-[28px] relative shrink-0 text-[#8b6357] text-[21px]">
               Mutopia pet
@@ -47,12 +48,14 @@ function Logo() {
 
 export default function HeaderApp() {
   const user = useAuthStore((state) => state.user);
+  const location = useLocation();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<"home" | "back">("home");
   const navigate = useNavigate();
   const hasUnsavedChanges = useBookingStore((state) => state.hasUnsavedChanges);
   const reset = useBookingStore((state) => state.reset);
+  const showMobilePetSwitcher = Boolean(user && location.pathname.startsWith("/account"));
   
   // Get user info from authStore (globally maintained)
   // Display logic: first check global state, if not found, load from localStorage
@@ -183,12 +186,12 @@ export default function HeaderApp() {
         transition: "box-shadow 0.3s ease-in-out",
       }}
       dataName="HeaderApp"
-      containerClassName="flex h-[63px] items-center justify-between relative shrink-0 w-full px-[20px] sm:px-8 md:px-12 lg:px-[57.5px] xl:px-[80px] 2xl:px-[120px]"
+      containerClassName="flex h-[63px] items-center justify-between gap-2 relative shrink-0 w-full px-[14px] sm:px-8 md:px-12 lg:px-[57.5px] xl:px-[80px] 2xl:px-[120px]"
     >
       {/* Left side: Logo + Back to home */}
       <div className="flex gap-[24px] items-center relative shrink-0">
         <Link to="/" onClick={handleHomeClick} className="cursor-pointer" aria-label="Go to home">
-          <Logo />
+          <Logo hideWordmarkOnMobile={showMobilePetSwitcher} />
         </Link>
         {!user && (
           <Link
@@ -213,10 +216,17 @@ export default function HeaderApp() {
         )}
       </div>
 
+      {/* Center (Mobile / Tablet only on /account/*): Global Active Pet Switcher */}
+      {showMobilePetSwitcher && (
+        <div className="flex lg:hidden items-center justify-center min-w-0">
+          <GlobalPetSwitcher variant="header" />
+        </div>
+      )}
+
       {/* Right side: User info (only if logged in) */}
       {user && (
         <>
-          <div className="flex items-center gap-[10.5px] lg:hidden">
+          <div className="flex items-center gap-2 sm:gap-[10.5px] lg:hidden shrink-0">
             <CreditsBadge />
             <NotificationsPopover scope="user" navigateTo="/account/notifications" />
           </div>
@@ -320,7 +330,7 @@ function CreditsBadge() {
         }
       }}
     >
-      <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[4px] h-[24px] items-center justify-center overflow-clip px-[16px] py-[4px] relative rounded-[inherit]">
+      <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[4px] h-[24px] items-center justify-center overflow-clip px-2.5 sm:px-[16px] py-[4px] relative rounded-[inherit]">
         <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[10px] text-white whitespace-nowrap">
           <span>Credits </span>
           {`$${credits.toFixed(2)}`}

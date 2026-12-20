@@ -251,11 +251,21 @@ export default function Companion({
 }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { pets: accountPets, isLoadingPets: accountIsLoadingPets, fetchPets } = useAccountStore();
+  const {
+    pets: accountPets,
+    activePetId: storeActivePetId,
+    setActivePetId: setStoreActivePetId,
+    isLoadingPets: accountIsLoadingPets,
+    fetchPets,
+  } = useAccountStore();
   const pets = previewMode ? previewPets : accountPets;
   const isLoadingPets = previewMode ? false : accountIsLoadingPets;
 
-  const [activePetId, setActivePetId] = useState<number | null>(null);
+  const [previewActivePetId, setPreviewActivePetId] = useState<number | null>(
+    previewMode ? previewPets[0].id : null,
+  );
+  const activePetId = previewMode ? previewActivePetId : storeActivePetId;
+  const setActivePetId = previewMode ? setPreviewActivePetId : setStoreActivePetId;
   const [hasCheckedPets, setHasCheckedPets] = useState(false);
   const [petMenuOpen, setPetMenuOpen] = useState(false);
 
@@ -328,6 +338,7 @@ export default function Companion({
   const aiRequestIdRef = useRef(0);
   const msgCounterRef = useRef(1);
   const appliedScenarioKeyRef = useRef<string | null>(null);
+  const prevActivePetIdRef = useRef<number | null>(activePetId);
 
   const activePet = useMemo(() => pets.find((pet) => pet.id === activePetId) ?? null, [pets, activePetId]);
   const routeScenario = searchParams.get("scenario");
@@ -353,7 +364,7 @@ export default function Companion({
 
   useEffect(() => {
     if (requestedPetId && pets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [requestedPetId, pets]);
+  }, [requestedPetId, pets, setActivePetId]);
 
   useEffect(() => {
     if (!activePetId && pets.length > 0) {
@@ -362,7 +373,7 @@ export default function Companion({
     if (activePetId && !pets.some((pet) => pet.id === activePetId)) {
       setActivePetId(pets[0]?.id ?? null);
     }
-  }, [pets, activePetId, requestedPetId]);
+  }, [pets, activePetId, requestedPetId, setActivePetId]);
 
   // Check AI chat capability once
   useEffect(() => {
@@ -564,6 +575,14 @@ export default function Companion({
     setSavedBannerSummary(null);
     setTrayExpanded(false);
   };
+
+  useEffect(() => {
+    if (prevActivePetIdRef.current !== null && activePetId !== null && prevActivePetIdRef.current !== activePetId) {
+      resetConversation();
+    }
+    prevActivePetIdRef.current = activePetId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePetId]);
 
   const saveCareGoalsHandler = async () => {
     if (!activePetId || previewMode) return;
@@ -1508,100 +1527,131 @@ export default function Companion({
   return (
     <div className="companion-workspace flex flex-col w-full min-h-[calc(100dvh-160px)] lg:min-h-[calc(100dvh-140px)] px-2 sm:px-4 pb-4">
       <div className="flex-1 flex flex-col rounded-2xl sm:rounded-3xl bg-[#FAF7F4] border border-[#DECFC7]/80 overflow-hidden shadow-xs min-h-[600px]">
-        {/* SLIM COMPANION TOP BAR (Zero redundancy with AccountLayout header) */}
+        {/* SLIM COMPANION TOP BAR (Synced with Global Pet Switcher; keeps dropdown only in standalone previewMode) */}
         <div className="bg-[#FAF7F4]/95 border-b border-[#DECFC7]/75 px-3.5 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0">
-          {/* Left: Pet Switcher + Live Today Status Pill */}
+          {/* Left: Active Pet + Live Today Status Pill */}
           <div className="relative min-w-0">
-            <button
-              type="button"
-              disabled={!activePet}
-              onClick={(e) => {
-                e.stopPropagation();
-                setPetMenuOpen((prev) => !prev);
-              }}
-              className="inline-flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-full bg-white border border-[#DECFC7] hover:border-[#94B46E] shadow-xs transition-all cursor-pointer max-w-full"
-            >
-              {activePet && <PetAvatar pet={activePet} size="sm" />}
-              <span className="cmp-brand-font text-xs font-bold text-[#352D2A] truncate">
-                {activePet ? activePet.name : isLoadingPets ? "Loading…" : "Select pet"}
-              </span>
-              {activePet && (
-                <span
-                  className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                    todayCheckIn === "saved" || dailySavedInSession
-                      ? "bg-[#F1F6EB] text-[#587538] border border-[#D4E2C3] font-semibold"
-                      : dailyCount > 0
-                        ? "bg-[#F1F6EB] text-[#587538]"
-                        : "bg-[#F5EFEA] text-[#8B6357]"
-                  }`}
+            {previewMode ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!activePet}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPetMenuOpen((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-full bg-white border border-[#DECFC7] hover:border-[#94B46E] shadow-xs transition-all cursor-pointer max-w-full"
                 >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      todayCheckIn === "saved" || dailySavedInSession
-                        ? "bg-[#587538]"
-                        : dailyCount > 0
-                          ? "bg-[#94B46E]"
-                          : "bg-[#C49A8A]"
-                    }`}
-                  />
-                  <span>
-                    {todayCheckIn === "saved" || dailySavedInSession
-                      ? "Logged today ✓"
-                      : dailyCount > 0
-                        ? `${dailyCount} captured · unsaved`
-                        : todayCheckIn === "loading"
-                          ? "Checking…"
-                          : "Not logged today"}
+                  {activePet && <PetAvatar pet={activePet} size="sm" />}
+                  <span className="cmp-brand-font text-xs font-bold text-[#352D2A] truncate">
+                    {activePet ? activePet.name : isLoadingPets ? "Loading…" : "Select pet"}
                   </span>
-                </span>
-              )}
-              <ChevronDown className="w-3.5 h-3.5 text-[#8B6357] shrink-0" aria-hidden="true" />
-            </button>
-
-            {petMenuOpen && pets.length > 0 && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute left-0 mt-2 w-60 rounded-2xl bg-white border border-[#DECFC7] shadow-lg p-1.5 z-40"
-              >
-                <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8B6357]">
-                  Switch pet
-                </div>
-                {pets.map((pet) => {
-                  const selected = pet.id === activePetId;
-                  return (
-                    <button
-                      key={pet.id}
-                      type="button"
-                      onClick={() => {
-                        setPetMenuOpen(false);
-                        if (pet.id !== activePetId) resetConversation(pet.id);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left cursor-pointer mt-0.5 ${
-                        selected ? "bg-[#F1F6EB]" : "hover:bg-[#FAF7F4]"
+                  {activePet && (
+                    <span
+                      className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                        todayCheckIn === "saved" || dailySavedInSession
+                          ? "bg-[#F1F6EB] text-[#587538] border border-[#D4E2C3] font-semibold"
+                          : dailyCount > 0
+                            ? "bg-[#F1F6EB] text-[#587538]"
+                            : "bg-[#F5EFEA] text-[#8B6357]"
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <PetAvatar pet={pet} size="sm" />
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#352D2A] truncate">{pet.name}</div>
-                          <div className="text-[11px] text-[#7B665D] truncate">
-                            {[pet.breed, pet.pet_type].filter(Boolean).join(" · ") || "Pet profile"}
-                          </div>
-                        </div>
-                      </div>
-                      {selected && <Check className="w-3.5 h-3.5 text-[#587538] shrink-0" aria-hidden="true" />}
-                    </button>
-                  );
-                })}
-                {!previewMode && (
-                  <Link
-                    to="/account/pets/new"
-                    onClick={() => setPetMenuOpen(false)}
-                    className="mt-1 flex items-center gap-2 border-t border-[#F3EAE4] px-2.5 py-2 text-xs font-semibold text-[#587538] hover:bg-[#FAF7F4] rounded-b-xl"
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          todayCheckIn === "saved" || dailySavedInSession
+                            ? "bg-[#587538]"
+                            : dailyCount > 0
+                              ? "bg-[#94B46E]"
+                              : "bg-[#C49A8A]"
+                        }`}
+                      />
+                      <span>
+                        {todayCheckIn === "saved" || dailySavedInSession
+                          ? "Logged today ✓"
+                          : dailyCount > 0
+                            ? `${dailyCount} captured · unsaved`
+                            : todayCheckIn === "loading"
+                              ? "Checking…"
+                              : "Not logged today"}
+                      </span>
+                    </span>
+                  )}
+                  <ChevronDown className="w-3.5 h-3.5 text-[#8B6357] shrink-0" aria-hidden="true" />
+                </button>
+
+                {petMenuOpen && pets.length > 0 && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute left-0 mt-2 w-60 rounded-2xl bg-white border border-[#DECFC7] shadow-lg p-1.5 z-40"
                   >
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Add another pet</span>
-                  </Link>
+                    <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8B6357]">
+                      Switch pet
+                    </div>
+                    {pets.map((pet) => {
+                      const selected = pet.id === activePetId;
+                      return (
+                        <button
+                          key={pet.id}
+                          type="button"
+                          onClick={() => {
+                            setPetMenuOpen(false);
+                            if (pet.id !== activePetId) resetConversation(pet.id);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left cursor-pointer mt-0.5 ${
+                            selected ? "bg-[#F1F6EB]" : "hover:bg-[#FAF7F4]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <PetAvatar pet={pet} size="sm" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-[#352D2A] truncate">{pet.name}</div>
+                              <div className="text-[11px] text-[#7B665D] truncate">
+                                {[pet.breed, pet.pet_type].filter(Boolean).join(" · ") || "Pet profile"}
+                              </div>
+                            </div>
+                          </div>
+                          {selected && <Check className="w-3.5 h-3.5 text-[#587538] shrink-0" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border border-[#DECFC7]/90 max-w-full">
+                {activePet && <PetAvatar pet={activePet} size="sm" />}
+                <span className="cmp-brand-font text-xs font-bold text-[#352D2A] truncate">
+                  {activePet ? activePet.name : isLoadingPets ? "Loading…" : "Pet Companion"}
+                </span>
+                {activePet && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                      todayCheckIn === "saved" || dailySavedInSession
+                        ? "bg-[#F1F6EB] text-[#587538] border border-[#D4E2C3] font-semibold"
+                        : dailyCount > 0
+                          ? "bg-[#F1F6EB] text-[#587538]"
+                          : "bg-[#F5EFEA] text-[#8B6357]"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        todayCheckIn === "saved" || dailySavedInSession
+                          ? "bg-[#587538]"
+                          : dailyCount > 0
+                            ? "bg-[#94B46E]"
+                            : "bg-[#C49A8A]"
+                      }`}
+                    />
+                    <span>
+                      {todayCheckIn === "saved" || dailySavedInSession
+                        ? "Logged today ✓"
+                        : dailyCount > 0
+                          ? `${dailyCount} captured`
+                          : todayCheckIn === "loading"
+                            ? "Checking…"
+                            : "Not logged today"}
+                    </span>
+                  </span>
                 )}
               </div>
             )}

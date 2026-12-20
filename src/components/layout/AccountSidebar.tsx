@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
-  PawPrint,
   Receipt,
   Sparkles,
   Tag,
@@ -26,6 +25,7 @@ import {
 import { useAuthStore } from "@/components/auth/authStore";
 import { useLogout } from "@/hooks/useLogout";
 import { cn } from "@/components/ui/utils";
+import { GlobalPetSwitcher } from "./GlobalPetSwitcher";
 
 interface NavLinkItem {
   id: string;
@@ -52,7 +52,6 @@ const navGroups: NavGroup[] = [
     items: [
       { id: "companion", label: "Pet Companion", path: "/account/companion", icon: Sparkles, accent: "care" },
       { id: "dashboard", label: "Overview", path: "/account/dashboard", icon: LayoutDashboard, accent: "care" },
-      { id: "my-pets", label: "My Pets", path: "/account/pets", icon: PawPrint, accent: "care" },
       { id: "reports", label: "Care History", path: "/account/reports", icon: ClipboardList, accent: "care" },
     ],
   },
@@ -102,7 +101,9 @@ export function AccountSidebar({ className }: AccountSidebarProps) {
     ? (userInfo.first_name || userInfo.email.split("@")[0] || "My Account")
     : (user?.name || user?.email?.split("@")[0] || "My Account");
   const avatarLetter = displayName.trim().charAt(0).toUpperCase() || "U";
-  const isProfileActive = isRouteActive(location.pathname, "/account/profile");
+  const isProfileActive =
+    isRouteActive(location.pathname, "/account/profile") ||
+    isRouteActive(location.pathname, "/account/pets");
   const isHowItWorksActive = isRouteActive(location.pathname, "/how-it-works");
 
   return (
@@ -117,6 +118,9 @@ export function AccountSidebar({ className }: AccountSidebarProps) {
       style={{ "--sidebar-width": "276px" } as CSSProperties}
     >
       <SidebarContent className="flex flex-col gap-5 overflow-x-hidden">
+        {/* Global Active Pet Context Switcher */}
+        <GlobalPetSwitcher variant="sidebar" />
+
         {navGroups.map((group, groupIndex) => (
           <div
             key={group.id}
@@ -218,7 +222,7 @@ export function AccountSidebar({ className }: AccountSidebarProps) {
             </span>
             <div className="min-w-0 flex-1">
               <div className="font-comfortaa text-xs font-bold text-[#352D2A] truncate">{displayName}</div>
-              <div className="text-[11px] text-[#8B6357] truncate">Account &amp; Settings</div>
+              <div className="text-[11px] text-[#8B6357] truncate">Account &amp; Pets</div>
             </div>
           </Link>
           <button

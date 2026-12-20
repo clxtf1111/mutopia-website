@@ -29,11 +29,10 @@ function statusLabel(status: string, normal: string, changed: string) {
 
 export default function CareReports() {
   const [searchParams] = useSearchParams();
-  const { pets, isLoadingPets, fetchPets } = useAccountStore();
+  const { pets, activePetId, setActivePetId, isLoadingPets, fetchPets } = useAccountStore();
   const requestedPetId = Number(searchParams.get("pet_id")) || null;
   const endDateCandidate = searchParams.get("end_date");
   const requestedEndDate = isIsoDate(endDateCandidate) ? endDateCandidate : null;
-  const [activePetId, setActivePetId] = useState<number | null>(requestedPetId);
   const [history, setHistory] = useState<PetDailyHistoryOut | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState("");
@@ -49,11 +48,11 @@ export default function CareReports() {
   useEffect(() => { void fetchPets(); }, [fetchPets]);
   useEffect(() => {
     if (requestedPetId && pets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [requestedPetId, pets]);
+  }, [requestedPetId, pets, setActivePetId]);
   useEffect(() => {
     if (!activePetId && pets.length > 0) setActivePetId(requestedPetId && pets.some((pet) => pet.id === requestedPetId) ? requestedPetId : pets[0].id);
     if (activePetId && !pets.some((pet) => pet.id === activePetId)) setActivePetId(pets[0]?.id ?? null);
-  }, [pets, activePetId, requestedPetId]);
+  }, [pets, activePetId, requestedPetId, setActivePetId]);
   useEffect(() => {
     if (!activePetId) { setHistory(null); return; }
     let active = true;

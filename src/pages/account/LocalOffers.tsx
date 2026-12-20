@@ -137,13 +137,22 @@ function mapServerClaim(claim: PartnerOfferClaimOut): LocalOffer {
 
 export default function LocalOffers({ previewMode = false }: { previewMode?: boolean }) {
   const [searchParams] = useSearchParams();
-  const { pets, fetchPets } = useAccountStore();
+  const {
+    pets,
+    activePetId: storeActivePetId,
+    setActivePetId: setStoreActivePetId,
+    fetchPets,
+  } = useAccountStore();
   const visiblePets = previewMode ? previewPets : pets;
   const [category, setCategory] = useState<OfferCategory>("all");
   const [view, setView] = useState<OfferView>("discover");
   const [expandedCoupon, setExpandedCoupon] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<LocalOffer | null>(null);
-  const [activePetId, setActivePetId] = useState<number | null>(() => Number(searchParams.get("pet_id")) || null);
+  const [previewActivePetId, setPreviewActivePetId] = useState<number | null>(
+    () => Number(searchParams.get("pet_id")) || (previewMode ? previewPets[0].id : null),
+  );
+  const activePetId = previewMode ? previewActivePetId : storeActivePetId;
+  const setActivePetId = previewMode ? setPreviewActivePetId : setStoreActivePetId;
   const [savedIds, setSavedIds] = useState<string[]>(previewMode ? initialSavedIds : []);
   const [redeemedIds, setRedeemedIds] = useState<string[]>([]);
   const [samplePointsBalance, setSamplePointsBalance] = useState(previewMode ? 120 : 0);
@@ -173,14 +182,14 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   useEffect(() => {
     const requestedPetId = Number(searchParams.get("pet_id")) || null;
     if (requestedPetId && visiblePets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [searchParams, visiblePets]);
+  }, [searchParams, visiblePets, setActivePetId]);
   useEffect(() => {
     if (!activePetId && visiblePets.length > 0) {
       const requestedPetId = Number(searchParams.get("pet_id")) || null;
       setActivePetId(requestedPetId && visiblePets.some((pet) => pet.id === requestedPetId) ? requestedPetId : visiblePets[0].id);
     }
     if (activePetId && !visiblePets.some((pet) => pet.id === activePetId)) setActivePetId(visiblePets[0]?.id ?? null);
-  }, [visiblePets, activePetId, searchParams]);
+  }, [visiblePets, activePetId, searchParams, setActivePetId]);
 
   useEffect(() => {
     if (previewMode) return;

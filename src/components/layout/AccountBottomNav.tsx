@@ -1,4 +1,12 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import {
+  CalendarCheck,
+  LayoutDashboard,
+  MoreHorizontal,
+  Receipt,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuthStore } from "@/components/auth/authStore";
 import { Icon, type IconName } from "@/components/common/Icon";
 import AccountDropdown from "@/components/layout/AccountDropdown";
@@ -8,7 +16,8 @@ interface NavItem {
   id: string;
   label: string;
   path: string;
-  iconName: IconName;
+  iconName?: IconName;
+  lucideIcon?: LucideIcon;
 }
 
 type NavMode = "customer" | "groomer";
@@ -17,7 +26,9 @@ interface NavConfig {
   items: NavItem[];
   center: {
     path: string;
-    iconName: IconName;
+    iconName?: IconName;
+    lucideIcon?: LucideIcon;
+    ariaLabel: string;
     label?: string;
   };
 }
@@ -26,33 +37,33 @@ const customerNavConfig: NavConfig = {
   items: [
     {
       id: "dashboard",
-      label: "Home",
+      label: "Overview",
       path: "/account/dashboard",
-      iconName: "dashboard",
+      lucideIcon: LayoutDashboard,
     },
     {
       id: "bookings",
       label: "Bookings",
       path: "/account/orders",
-      iconName: "calendar",
+      lucideIcon: CalendarCheck,
     },
     {
-      id: "my-pets",
-      label: "My Pets",
-      path: "/account/pets",
-      iconName: "pets",
+      id: "spending",
+      label: "Spending",
+      path: "/account/expenses",
+      lucideIcon: Receipt,
     },
     {
       id: "more",
       label: "Menu",
       path: "/account/reports",
-      iconName: "more",
+      lucideIcon: MoreHorizontal,
     },
   ],
   center: {
     path: "/account/companion",
-    iconName: "personalized-care",
-    label: "Companion",
+    lucideIcon: Sparkles,
+    ariaLabel: "Pet Companion",
   },
 };
 
@@ -86,15 +97,16 @@ const groomerNavConfig: NavConfig = {
   center: {
     path: "/groomer/dashboard",
     iconName: "logo-mark",
+    ariaLabel: "Dashboard",
   },
 };
 
 const customerMenuRoutes = [
   "/account/reports",
-  "/account/expenses",
   "/account/supplies",
   "/account/offers",
   "/account/rewards",
+  "/account/pets",
   "/account/notifications",
   "/account/profile",
   "/how-it-works",
@@ -107,8 +119,8 @@ const isActiveRoute = (
   from?: string | null
 ): boolean => {
   if (mode === "customer") {
-    if (pathname.startsWith("/account/pets/new")) {
-      return path === (from === "dashboard" ? "/account/dashboard" : "/account/pets");
+    if (pathname.startsWith("/account/pets/new") && from === "dashboard") {
+      return path === "/account/dashboard";
     }
     if (pathname.startsWith("/account/bookings") || pathname.startsWith("/account/orders")) {
       return path === "/account/orders";
@@ -133,6 +145,17 @@ const getNavConfig = (pathname: string): { mode: NavMode; config: NavConfig } =>
   return { mode: "customer", config: customerNavConfig };
 };
 
+function renderItemIcon(item: NavItem, className: string) {
+  if (item.lucideIcon) {
+    const LucideGlyph = item.lucideIcon;
+    return <LucideGlyph className={className} aria-hidden="true" />;
+  }
+  if (item.iconName) {
+    return <Icon name={item.iconName} className={className} aria-hidden="true" />;
+  }
+  return null;
+}
+
 export default function AccountBottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -141,6 +164,8 @@ export default function AccountBottomNav() {
   const from = (location.state as { from?: string } | null)?.from ?? null;
   const { mode, config } = getNavConfig(location.pathname);
   const items = config.items;
+  const CenterLucideIcon = config.center.lucideIcon;
+  const centerHasLabel = Boolean(config.center.label);
 
   return (
     <div className="account-bottom-nav fixed bottom-0 left-0 right-0 z-50 sm:hidden">
@@ -159,18 +184,17 @@ export default function AccountBottomNav() {
                   aria-current={active ? "page" : undefined}
                   className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
                 >
-                  <Icon
-                    name={item.iconName}
-                    className={cn(
-                      "nav-item-icon size-6 transition-colors duration-200",
-                      active ? (mode === "customer" ? "text-[#3F7652]" : "text-[#E67E22]") : "text-[#9CA3AF]"
-                    )}
-                    aria-hidden="true"
-                  />
+                  {renderItemIcon(
+                    item,
+                    cn(
+                      "nav-item-icon size-[22px] transition-colors duration-200",
+                      active ? (mode === "customer" ? "text-[#587538]" : "text-[#E67E22]") : "text-[#9CA3AF]"
+                    )
+                  )}
                   <span
                     className={cn(
                       "nav-item-text whitespace-nowrap font-comfortaa text-[10px] leading-[15px] transition-colors duration-200",
-                      active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
+                      active ? (mode === "customer" ? "font-bold text-[#587538]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                     )}
                   >
                     {item.label}
@@ -184,19 +208,23 @@ export default function AccountBottomNav() {
             <button
               type="button"
               onClick={() => navigate(config.center.path)}
-              aria-label={config.center.label ?? "Main action"}
+              aria-label={config.center.ariaLabel}
               aria-current={mode === "customer" && isActiveRoute(location.pathname, config.center.path, mode) ? "page" : undefined}
               className={cn("book-btn flex h-16 w-16 flex-col items-center justify-center rounded-full", mode === "customer" && "book-btn-companion")}
             >
-              <div className={cn("book-inner", mode === "groomer" && "book-inner-groomer")}>
-                <Icon
-                  name={config.center.iconName}
-                  className={cn(
-                    "book-icon",
-                    mode === "groomer" ? "h-[28px] w-[27px] text-white" : "size-6 text-white"
-                  )}
-                  aria-hidden="true"
-                />
+              <div className={cn("book-inner", (!centerHasLabel || mode === "groomer") && "book-inner-centered")}>
+                {CenterLucideIcon ? (
+                  <CenterLucideIcon className="book-icon size-7 text-white" aria-hidden="true" />
+                ) : config.center.iconName ? (
+                  <Icon
+                    name={config.center.iconName}
+                    className={cn(
+                      "book-icon",
+                      mode === "groomer" ? "h-[28px] w-[27px] text-white" : "size-7 text-white"
+                    )}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {config.center.label ? (
                   <span className="book-text font-comfortaa text-[10px] font-normal leading-[15px] text-white">
                     {config.center.label}
@@ -232,18 +260,17 @@ export default function AccountBottomNav() {
                         aria-label={item.label}
                         className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
                       >
-                        <Icon
-                          name={item.iconName}
-                          className={cn(
-                            "nav-item-icon size-6 transition-colors duration-200",
-                            active ? (mode === "customer" ? "text-[#3F7652]" : "text-[#E67E22]") : "text-[#9CA3AF]"
-                          )}
-                          aria-hidden="true"
-                        />
+                        {renderItemIcon(
+                          item,
+                          cn(
+                            "nav-item-icon size-[22px] transition-colors duration-200",
+                            active ? (mode === "customer" ? "text-[#587538]" : "text-[#E67E22]") : "text-[#9CA3AF]"
+                          )
+                        )}
                         <span
                           className={cn(
                             "nav-item-text whitespace-nowrap font-comfortaa text-[10px] leading-[15px] transition-colors duration-200",
-                            active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
+                            active ? (mode === "customer" ? "font-bold text-[#587538]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                           )}
                         >
                           {item.label}
@@ -263,18 +290,17 @@ export default function AccountBottomNav() {
                   aria-current={active ? "page" : undefined}
                   className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
                 >
-                  <Icon
-                    name={item.iconName}
-                    className={cn(
-                      "nav-item-icon size-6 transition-colors duration-200",
-                      active ? (mode === "customer" ? "text-[#3F7652]" : "text-[#E67E22]") : "text-[#9CA3AF]"
-                    )}
-                    aria-hidden="true"
-                  />
+                  {renderItemIcon(
+                    item,
+                    cn(
+                      "nav-item-icon size-[22px] transition-colors duration-200",
+                      active ? (mode === "customer" ? "text-[#587538]" : "text-[#E67E22]") : "text-[#9CA3AF]"
+                    )
+                  )}
                   <span
                     className={cn(
                       "nav-item-text whitespace-nowrap font-comfortaa text-[10px] leading-[15px] transition-colors duration-200",
-                      active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
+                      active ? (mode === "customer" ? "font-bold text-[#587538]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                     )}
                   >
                     {item.label}
@@ -321,7 +347,7 @@ export default function AccountBottomNav() {
           align-items: center;
           padding-top: 12.5px;
         }
-        .account-bottom-nav .book-inner-groomer {
+        .account-bottom-nav .book-inner-centered {
           justify-content: center;
           padding-top: 0;
         }
@@ -336,11 +362,11 @@ export default function AccountBottomNav() {
           box-shadow: 0 6px 14px rgba(230, 126, 34, 0.34);
         }
         .account-bottom-nav .book-btn-companion {
-          background: linear-gradient(180deg, #3f7652 0%, #548b62 100%);
-          box-shadow: 0 8px 20px rgba(63, 118, 82, 0.32);
+          background: linear-gradient(180deg, #587538 0%, #6D9144 100%);
+          box-shadow: 0 8px 20px rgba(88, 117, 56, 0.36);
         }
         .account-bottom-nav .book-btn-companion:active {
-          box-shadow: 0 6px 14px rgba(63, 118, 82, 0.28);
+          box-shadow: 0 6px 14px rgba(88, 117, 56, 0.28);
         }
       `}</style>
     </div>

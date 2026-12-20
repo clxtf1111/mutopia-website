@@ -38,6 +38,7 @@ interface AccountState {
   
   // 宠物列表（✅ 已实现接口）
   pets: PetOut[];
+  activePetId: number | null;
   isLoadingPets: boolean;
   petsLastFetchedAt: number;
   petsFetchPromise: Promise<void> | null;
@@ -61,6 +62,7 @@ interface AccountState {
   fetchCashCoupons: () => Promise<void>;
   fetchSpecialCoupons: () => Promise<void>;
   fetchPets: (options?: { force?: boolean; maxAgeMs?: number }) => Promise<void>;
+  setActivePetId: (petId: number | null) => void;
   fetchMemorializedPets: () => Promise<void>;
   fetchUpcomingBookings: (options?: { force?: boolean; maxAgeMs?: number }) => Promise<void>;
   fetchHistoryBookings: () => Promise<void>;
@@ -92,6 +94,7 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
   specialCoupons: [],
   isLoadingSpecialCoupons: false,
   pets: [],
+  activePetId: null,
   isLoadingPets: false,
   memorializedPets: [],
   isLoadingMemorializedPets: false,
@@ -205,16 +208,30 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
       try {
         const response = await getPets({ page: 1, page_size: 50 });
         const pets = response.items;
-        set({ pets, isLoadingPets: false, petsLastFetchedAt: Date.now() });
+        const currentActivePetId = get().activePetId;
+        const nextActivePetId =
+          currentActivePetId !== null && pets.some((pet) => pet.id === currentActivePetId)
+            ? currentActivePetId
+            : (pets[0]?.id ?? null);
+        set({
+          pets,
+          activePetId: nextActivePetId,
+          isLoadingPets: false,
+          petsLastFetchedAt: Date.now(),
+        });
       } catch (error) {
         console.error("Failed to load pets:", error);
-        set({ pets: [], isLoadingPets: false });
+        set({ pets: [], activePetId: null, isLoadingPets: false });
       } finally {
         set({ petsFetchPromise: null });
       }
     })();
     set({ petsFetchPromise: request });
     await request;
+  },
+
+  setActivePetId: (petId: number | null) => {
+    set({ activePetId: petId });
   },
   
   fetchMemorializedPets: async () => {
@@ -391,6 +408,12 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
 
 useAuthStore.subscribe((state, previous) => {
   if (state.userInfo?.id !== previous.userInfo?.id) {
-    useAccountStore.setState({ membershipInfo: null, isLoadingMembershipInfo: false });
+    useAccountStore.setState({
+      membershipInfo: null,
+      isLoadingMembershipInfo: false,
+      pets: [],
+      activePetId: null,
+      petsLastFetchedAt: 0,
+    });
   }
 });

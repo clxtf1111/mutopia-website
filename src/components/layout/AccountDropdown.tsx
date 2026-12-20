@@ -16,20 +16,18 @@ import { getIdentitySwitchConfig, shouldNavigateIdentitySwitch, type IdentityMod
 
 const customerWorkspaceGroups: Array<{
   title: string;
-  items: Array<{ label: string; path: string }>;
+  items: Array<{ label: string; path: string; accent?: "service" }>;
 }> = [
   {
     title: "Care & Services",
     items: [
       { label: "Care History", path: "/account/reports" },
-      { label: "Grooming Bookings", path: "/account/orders" },
-      { label: "Book Grooming", path: "/booking" },
+      { label: "Book Grooming →", path: "/booking", accent: "service" },
     ],
   },
   {
-    title: "Spending & Perks",
+    title: "Supplies & Perks",
     items: [
-      { label: "Pet Spending", path: "/account/expenses" },
       { label: "Care Supplies", path: "/account/supplies" },
       { label: "Local Offers", path: "/account/offers" },
       { label: "Rewards", path: "/account/rewards" },
@@ -38,6 +36,7 @@ const customerWorkspaceGroups: Array<{
   {
     title: "Account & Help",
     items: [
+      { label: "Pet Profiles", path: "/account/pets" },
       { label: "Account & Settings", path: "/account/profile" },
       { label: "How It Works", path: "/how-it-works" },
       { label: "Partner workspace", path: "/partner/workspace" },
@@ -217,11 +216,15 @@ export default function AccountDropdown({
                   <DropdownMenuItem
                     key={item.path}
                     onClick={() => navigate(item.path)}
-                    className={`cursor-pointer ${itemBaseClassName} ${
+                    className={`cursor-pointer ${
+                      item.accent === "service"
+                        ? "text-[#DE6A07] hover:text-[#C75D05] hover:bg-[#FFF5EB] font-semibold"
+                        : itemBaseClassName
+                    } ${
                       location.pathname.startsWith(item.path) ? activeItemClassName : ""
                     }`}
                   >
-                    <span className="font-comfortaa font-normal text-[13.5px]">{item.label}</span>
+                    <span className="font-comfortaa text-[13.5px]">{item.label}</span>
                   </DropdownMenuItem>
                 ))}
               </div>
