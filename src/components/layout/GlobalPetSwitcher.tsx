@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowRight, Check, ChevronDown, PawPrint, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Check, ChevronDown, PawPrint, Pencil, Plus } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,7 +40,6 @@ interface GlobalPetSwitcherProps {
 }
 
 export function GlobalPetSwitcher({ variant, className }: GlobalPetSwitcherProps) {
-  const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const pets = useAccountStore((state) => state.pets);
   const activePetId = useAccountStore((state) => state.activePetId);
@@ -61,17 +60,16 @@ export function GlobalPetSwitcher({ variant, className }: GlobalPetSwitcherProps
   if (!activePet && !isLoadingPets) {
     if (variant === "header") {
       return (
-        <button
-          type="button"
-          onClick={() => navigate("/account/pets/new")}
+        <Link
+          to="/account/pets/new"
           className={cn(
-            "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-[#F1F6EB] border border-[#D4E2C3] text-[#587538] font-comfortaa text-[11px] font-bold hover:border-[#587538] transition-colors cursor-pointer shrink-0",
+            "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-[#F1F6EB] border border-[#D4E2C3] text-[#587538] font-comfortaa text-[11px] font-bold hover:border-[#587538] transition-colors shrink-0",
             className,
           )}
         >
           <Plus className="size-3.5" aria-hidden="true" />
-          <span>Add pet</span>
-        </button>
+          <span>Add a pet</span>
+        </Link>
       );
     }
 
@@ -80,14 +78,13 @@ export function GlobalPetSwitcher({ variant, className }: GlobalPetSwitcherProps
         <p className="px-1 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#9A857B]">
           Active Pet
         </p>
-        <button
-          type="button"
-          onClick={() => navigate("/account/pets/new")}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#F1F6EB] border border-dashed border-[#94B46E] hover:border-[#587538] text-[#587538] font-comfortaa text-xs font-semibold transition-colors cursor-pointer"
+        <Link
+          to="/account/pets/new"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#F1F6EB] border border-dashed border-[#94B46E] hover:border-[#587538] text-[#587538] font-comfortaa text-xs font-semibold transition-colors"
         >
           <Plus className="size-4" aria-hidden="true" />
-          <span>Add your first pet</span>
-        </button>
+          <span>Add a pet</span>
+        </Link>
       </div>
     );
   }
@@ -185,20 +182,36 @@ export function GlobalPetSwitcher({ variant, className }: GlobalPetSwitcherProps
 
           <DropdownMenuSeparator className="my-1.5 bg-[#F1E8E2]" />
 
-          <DropdownMenuItem
-            onClick={() => navigate("/account/pets")}
-            className="flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold text-[#8B6357] hover:bg-[#FAF7F4] focus:bg-[#FAF7F4] cursor-pointer"
-          >
-            <span>Manage Pet Profiles</span>
-            <ArrowRight className="size-3.5" aria-hidden="true" />
+          {activePet && (
+            <DropdownMenuItem asChild>
+              <Link
+                to={`/account/pets?pet=${activePet.id}&edit=1`}
+                className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#8B6357] hover:bg-[#FAF7F4] focus:bg-[#FAF7F4] cursor-pointer"
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+                <span>Edit {activePet.name}</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
+
+          <DropdownMenuItem asChild>
+            <Link
+              to={activePet ? `/account/pets?pet=${activePet.id}` : "/account/pets"}
+              className="flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold text-[#8B6357] hover:bg-[#FAF7F4] focus:bg-[#FAF7F4] cursor-pointer"
+            >
+              <span>Manage Pet Profiles</span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
           </DropdownMenuItem>
 
-          <DropdownMenuItem
-            onClick={() => navigate("/account/pets/new")}
-            className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#587538] hover:bg-[#F1F6EB] focus:bg-[#F1F6EB] cursor-pointer"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-            <span>Add a pet</span>
+          <DropdownMenuItem asChild>
+            <Link
+              to="/account/pets/new"
+              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#587538] hover:bg-[#F1F6EB] focus:bg-[#F1F6EB] cursor-pointer"
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span>Add a pet</span>
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

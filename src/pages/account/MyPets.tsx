@@ -66,7 +66,7 @@ function formatHealthReportUpdatedLabel(value?: string | null): string {
 export default function MyPets() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { pets, isLoadingPets, fetchPets } = useAccountStore();
+  const { pets, activePetId: storeActivePetId, setActivePetId: setStoreActivePetId, isLoadingPets, fetchPets } = useAccountStore();
   const [activePetId, setActivePetId] = useState<number | null>(null);
   const [petPhotoItems, setPetPhotoItems] = useState<FileUploadItem[]>([]);
   const [referencePhotoItems, setReferencePhotoItems] = useState<FileUploadItem[]>([]);
@@ -144,6 +144,8 @@ export default function MyPets() {
   }, [resetBookingStore]);
 
   const petIdFromUrl = searchParams.get("pet");
+  const editFromUrl = searchParams.get("edit") === "1";
+  const appliedEditParamRef = useRef<string | null>(null);
   const requestedPetUnavailable = Boolean(
     !isLoadingPets && petIdFromUrl && !pets.some((pet) => pet.id === Number.parseInt(petIdFromUrl, 10)),
   );
@@ -172,14 +174,19 @@ export default function MyPets() {
       setActivePetId(null);
       return;
     }
-    // 优先使用 URL 中的 pet id（从 Dashboard My pets 跳转过来时打开对应条目）
+    // 优先使用 URL 中的 pet id（从 Dashboard / My Account 跳转过来时打开对应条目）
     if (petIdFromUrl) {
       const id = Number.parseInt(petIdFromUrl, 10);
       if (Number.isFinite(id) && pets.some((p) => p.id === id)) {
         setActivePetId(id);
+        setStoreActivePetId(id);
         return;
       }
       setActivePetId(null);
+      return;
+    }
+    if (storeActivePetId !== null && pets.some((pet) => pet.id === storeActivePetId)) {
+      setActivePetId(storeActivePetId);
       return;
     }
     if (activePetId === null) {
@@ -190,19 +197,30 @@ export default function MyPets() {
         setActivePetId(pets[0].id);
       }
     }
-  }, [pets, petIdFromUrl, activePetId]);
+  }, [pets, petIdFromUrl, activePetId, storeActivePetId, setStoreActivePetId]);
 
   useEffect(() => {
+    const selected = pets.find((pet) => pet.id === activePetId);
+    const editKey = `${activePetId ?? "none"}:${editFromUrl ? "1" : "0"}`;
+    if (editFromUrl && selected && !selected.is_memorialized) {
+      if (appliedEditParamRef.current !== editKey) {
+        appliedEditParamRef.current = editKey;
+        setIsEditing(true);
+      }
+      return;
+    }
     setIsEditing(false);
-  }, [activePetId]);
+  }, [activePetId, editFromUrl, pets]);
 
-  // 切换宠物时若 URL 带有 ?pet=，可选择性清除（避免与当前选中不一致）
+  // 切换宠物时若 URL 带有 ?pet= 或 ?edit=，同步清除（避免与当前选中不一致）
   const handleSelectPet = (id: number) => {
     setActivePetId(id);
-    if (petIdFromUrl && Number.parseInt(petIdFromUrl, 10) !== id) {
+    setStoreActivePetId(id);
+    if ((petIdFromUrl && Number.parseInt(petIdFromUrl, 10) !== id) || editFromUrl) {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         next.delete("pet");
+        next.delete("edit");
         return next;
       });
     }
@@ -639,6 +657,13 @@ export default function MyPets() {
       toast.success("Pet updated successfully.");
       await fetchPets();
       setIsEditing(false);
+      if (editFromUrl) {
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("edit");
+          return next;
+        }, { replace: true });
+      }
     } catch (error) {
       console.error("Failed to update pet:", error);
       toast.error("Failed to update pet. Please try again.");
@@ -813,6 +838,13 @@ export default function MyPets() {
               onBackAction={() => {
                 if (activePet) applyPetToForm(activePet);
                 setIsEditing(false);
+                if (editFromUrl) {
+                  setSearchParams((prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.delete("edit");
+                    return next;
+                  }, { replace: true });
+                }
               }}
             />
           ) : (

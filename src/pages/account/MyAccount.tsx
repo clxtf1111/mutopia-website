@@ -95,7 +95,7 @@ export default function MyAccount() {
                 return (
                   <Link
                     key={pet.id}
-                    to="/account/pets"
+                    to={`/account/pets?pet=${pet.id}&edit=1`}
                     className="flex items-center justify-between gap-3 rounded-xl border border-[#EFE5DF] bg-[#FAF7F4] px-3.5 py-2.5 hover:border-[#94B46E] hover:bg-[#F1F6EB]/50 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
