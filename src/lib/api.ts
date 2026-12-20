@@ -2119,6 +2119,7 @@ export interface GroomerPetNoteOut {
   author_name: string;
   booking_id: number;
   created_at: string;
+  service_date?: string | null;
 }
 
 export interface TerminateServiceIn {

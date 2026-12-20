@@ -15,6 +15,7 @@ import {
   getInspectionPetNotes,
   startGroomerTravel,
   type GroomerBookingDetailOut,
+  type GroomerPetNoteOut,
 } from "@/lib/api";
 import { formatApiServiceDateTime } from "@/lib/localDateTime";
 import { isGroomerStartTravelStatus, shouldShowStartTravel } from "@/modules/groomer/utils/time";
@@ -592,7 +593,7 @@ export default function GroomerHealthDetailsPage() {
   const [detail, setDetail] = useState<GroomerBookingDetailOut | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isStartingTravel, setIsStartingTravel] = useState(false);
-  const [previousGroomerNote, setPreviousGroomerNote] = useState("");
+  const [previousGroomerNote, setPreviousGroomerNote] = useState<GroomerPetNoteOut>();
   const [isDesktopProfileExpanded, setIsDesktopProfileExpanded] = useState(true);
   const [isMobileInsightsExpanded, setIsMobileInsightsExpanded] = useState(true);
   const {
@@ -611,7 +612,7 @@ export default function GroomerHealthDetailsPage() {
     }
 
     let cancelled = false;
-    setPreviousGroomerNote("");
+    setPreviousGroomerNote(undefined);
 
     const loadDetail = async () => {
       setIsLoading(true);
@@ -624,10 +625,9 @@ export default function GroomerHealthDetailsPage() {
           const previousNote = petNotes.notes.find(
             (note) => note.booking_id !== parsedBookingId && note.body.trim(),
           );
-          if (!cancelled) setPreviousGroomerNote(previousNote?.body.trim() ?? "");
+          if (!cancelled) setPreviousGroomerNote(previousNote);
         } catch (error) {
           console.error("Failed to load previous groomer note:", error);
-          if (!cancelled) setPreviousGroomerNote("");
         }
       } catch (error) {
         console.error("Failed to load groomer health details:", error);
@@ -1072,7 +1072,15 @@ export default function GroomerHealthDetailsPage() {
             <h2 className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">Special instruments or notes</h2>
             <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[#717182]">Only visible to groomers, not visible to client</p>
             <div className="mt-3 rounded-[12px] border border-[#E5E7EB] bg-[#FAFAFA] px-4 py-4">
-              <p className="font-comfortaa text-[12px] leading-[19px] text-[#717182]">{previousGroomerNote}</p>
+              <p className="font-comfortaa text-[12px] leading-[19px] text-[#717182]">{previousGroomerNote.body.trim()}</p>
+              {previousGroomerNote.service_date !== undefined && (
+                <p className="mt-2 font-comfortaa text-[12px] text-[#717182]">
+                  {previousGroomerNote.author_name}
+                  {previousGroomerNote.service_date && (
+                    <> · <time dateTime={previousGroomerNote.service_date}>{previousGroomerNote.service_date}</time></>
+                  )}
+                </p>
+              )}
             </div>
           </section>
         ) : null}

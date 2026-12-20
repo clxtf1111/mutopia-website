@@ -3284,7 +3284,14 @@
             ],
             "responses": {
                 "200": {
-                    "description": "OK"
+                    "description": "OK",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InspectionPetNotesOut"
+                            }
+                        }
+                    }
                 }
             },
             "tags": [
@@ -6324,6 +6331,74 @@
           }
         },
         "title": "GroomerProfileUpdateIn",
+        "type": "object"
+      },
+      "GroomerPetNoteOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "author_name": {
+            "title": "Author Name",
+            "type": "string"
+          },
+          "booking_id": {
+            "title": "Booking Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "service_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Date"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "author_name",
+          "booking_id",
+          "created_at",
+          "service_date"
+        ],
+        "title": "GroomerPetNoteOut",
+        "type": "object"
+      },
+      "InspectionPetNotesOut": {
+        "properties": {
+          "internal_service_instruction": {
+            "title": "Internal Service Instruction",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/GroomerPetNoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "internal_service_instruction",
+          "notes"
+        ],
+        "title": "InspectionPetNotesOut",
         "type": "object"
       },
       "InspectionPhotoOut": {

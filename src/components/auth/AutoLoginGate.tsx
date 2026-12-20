@@ -41,6 +41,10 @@ export default function AutoLoginGate() {
       onOpenChange={setOpen}
       onSuccess={() => {
         setOpen(false);
+        if (groomerBooking) {
+          navigate(groomerBooking, { replace: true });
+          return;
+        }
         navigate(window.matchMedia("(max-width: 639px)").matches ? "/account/companion" : "/account/dashboard");
       }}
     >
