@@ -14,15 +14,35 @@ import { useLogout } from "@/hooks/useLogout";
 import type { MeOut } from "@/lib/api";
 import { getIdentitySwitchConfig, shouldNavigateIdentitySwitch, type IdentityMode } from "@/components/account/identitySwitchConfig";
 
-const customerWorkspaceLinks = [
-  { label: "Pet Companion", path: "/account/companion" },
-  { label: "Orders", path: "/account/orders" },
-  { label: "Care History", path: "/account/reports" },
-  { label: "Pet Spending", path: "/account/expenses" },
-  { label: "Pet Supplies", path: "/account/supplies" },
-  { label: "Offers & Coupons", path: "/account/offers" },
-  { label: "Rewards", path: "/account/rewards" },
-  { label: "Partner workspace", path: "/partner/workspace" },
+const customerWorkspaceGroups: Array<{
+  title: string;
+  items: Array<{ label: string; path: string }>;
+}> = [
+  {
+    title: "Care & Services",
+    items: [
+      { label: "Care History", path: "/account/reports" },
+      { label: "Grooming Bookings", path: "/account/orders" },
+      { label: "Book Grooming", path: "/booking" },
+    ],
+  },
+  {
+    title: "Spending & Perks",
+    items: [
+      { label: "Pet Spending", path: "/account/expenses" },
+      { label: "Care Supplies", path: "/account/supplies" },
+      { label: "Local Offers", path: "/account/offers" },
+      { label: "Rewards", path: "/account/rewards" },
+    ],
+  },
+  {
+    title: "Account & Help",
+    items: [
+      { label: "Account & Settings", path: "/account/profile" },
+      { label: "How It Works", path: "/how-it-works" },
+      { label: "Partner workspace", path: "/partner/workspace" },
+    ],
+  },
 ];
 
 export default function AccountDropdown({
@@ -70,7 +90,7 @@ export default function AccountDropdown({
   const triggerAvatarClassName = isCustomerMode ? "bg-[#8b6357]" : "bg-[#633479]";
   const triggerTextClassName = isCustomerMode ? "text-[#8b6357]" : "text-[#633479]";
   const contentClassName = isCustomerMode
-    ? "min-w-[160px] z-[70]"
+    ? "min-w-[200px] z-[70]"
     : "min-w-[176px] border-[#633479]/15 bg-[#FCFAFF] z-[70]";
   const mobileWorkspaceMenuClassName = showCustomerWorkspaceLinks
     ? "max-h-[calc(100dvh-120px)] overflow-y-auto"
@@ -80,7 +100,7 @@ export default function AccountDropdown({
   const itemBaseClassName = isCustomerMode
     ? "text-[#8b6357] hover:text-[#6f4e44] hover:bg-[#8b6357]/5"
     : "text-[#633479] hover:text-[#4F2960] hover:bg-[#633479]/6";
-  const activeItemClassName = isCustomerMode ? "bg-[#8b6357]/10 text-[#6f4e44]" : "bg-[#633479]/10 text-[#4F2960]";
+  const activeItemClassName = isCustomerMode ? "bg-[#F1F6EB] text-[#587538] font-medium" : "bg-[#633479]/10 text-[#4F2960]";
   const switchClassName = isCustomerMode
     ? "cursor-pointer"
     : "cursor-pointer data-[state=checked]:border-[#633479] data-[state=checked]:bg-[#633479]";
@@ -114,7 +134,10 @@ export default function AccountDropdown({
       >
         {showUserSummary ? (
           <>
-            <div className="flex items-center gap-3 px-2 py-2.5">
+            <DropdownMenuItem
+              onClick={() => navigate(isCustomerMode ? "/account/profile" : "/groomer/account")}
+              className="flex items-center gap-3 px-2 py-2.5 cursor-pointer"
+            >
               <div className={`${triggerAvatarClassName} relative rounded-[100px] shrink-0 size-8 flex items-center justify-center`}>
                 <Icon name="user" aria-label="User" className="block size-full text-white" />
                 {userInfo?.is_member && (
@@ -131,7 +154,7 @@ export default function AccountDropdown({
                   {userInfo?.email || fallbackName || ""}
                 </p>
               </div>
-            </div>
+            </DropdownMenuItem>
             <DropdownMenuSeparator className={separatorClassName} />
           </>
         ) : null}
@@ -184,21 +207,31 @@ export default function AccountDropdown({
         ) : null}
         {showCustomerWorkspaceLinks && isCustomerMode ? (
           <>
-            <DropdownMenuSeparator className={separatorClassName} />
-            {customerWorkspaceLinks.map((item) => (
-              <DropdownMenuItem
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className={`cursor-pointer ${itemBaseClassName} ${location.pathname.startsWith(item.path) ? activeItemClassName : ""}`}
-              >
-                <span className="font-comfortaa font-normal text-[14px]">{item.label}</span>
-              </DropdownMenuItem>
+            {customerWorkspaceGroups.map((group) => (
+              <div key={group.title}>
+                <DropdownMenuSeparator className={separatorClassName} />
+                <div className="px-2 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#9A857B]">
+                  {group.title}
+                </div>
+                {group.items.map((item) => (
+                  <DropdownMenuItem
+                    key={item.path}
+                    onClick={() => navigate(item.path)}
+                    className={`cursor-pointer ${itemBaseClassName} ${
+                      location.pathname.startsWith(item.path) ? activeItemClassName : ""
+                    }`}
+                  >
+                    <span className="font-comfortaa font-normal text-[13.5px]">{item.label}</span>
+                  </DropdownMenuItem>
+                ))}
+              </div>
             ))}
+            <DropdownMenuSeparator className={separatorClassName} />
           </>
         ) : null}
         <DropdownMenuItem
           onClick={handleLogout}
-          className={`cursor-pointer ${itemBaseClassName}`}
+          className={`cursor-pointer text-[#DC2626] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60`}
         >
           <span className="font-comfortaa font-normal text-[14px]">
             Log out

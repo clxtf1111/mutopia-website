@@ -26,9 +26,15 @@ const customerNavConfig: NavConfig = {
   items: [
     {
       id: "dashboard",
-      label: "Dashboard",
+      label: "Home",
       path: "/account/dashboard",
       iconName: "dashboard",
+    },
+    {
+      id: "bookings",
+      label: "Bookings",
+      path: "/account/orders",
+      iconName: "calendar",
     },
     {
       id: "my-pets",
@@ -37,15 +43,9 @@ const customerNavConfig: NavConfig = {
       iconName: "pets",
     },
     {
-      id: "account",
-      label: "Account",
-      path: "/account/profile",
-      iconName: "user",
-    },
-    {
       id: "more",
       label: "Menu",
-      path: "/account/notifications",
+      path: "/account/reports",
       iconName: "more",
     },
   ],
@@ -89,6 +89,17 @@ const groomerNavConfig: NavConfig = {
   },
 };
 
+const customerMenuRoutes = [
+  "/account/reports",
+  "/account/expenses",
+  "/account/supplies",
+  "/account/offers",
+  "/account/rewards",
+  "/account/notifications",
+  "/account/profile",
+  "/how-it-works",
+];
+
 const isActiveRoute = (
   pathname: string,
   path: string,
@@ -97,10 +108,13 @@ const isActiveRoute = (
 ): boolean => {
   if (mode === "customer") {
     if (pathname.startsWith("/account/pets/new")) {
-      return path === (from === "my-pets" ? "/account/pets" : "/account/dashboard");
+      return path === (from === "dashboard" ? "/account/dashboard" : "/account/pets");
     }
-    if (pathname.startsWith("/account/bookings")) {
-      return path === "/account/dashboard";
+    if (pathname.startsWith("/account/bookings") || pathname.startsWith("/account/orders")) {
+      return path === "/account/orders";
+    }
+    if (path === "/account/reports") {
+      return customerMenuRoutes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
     }
     if (path === "/account" || path === "/account/") {
       return pathname === "/account" || pathname === "/account/";
@@ -222,14 +236,14 @@ export default function AccountBottomNav() {
                           name={item.iconName}
                           className={cn(
                             "nav-item-icon size-6 transition-colors duration-200",
-                            active ? "text-[#E67E22]" : "text-[#9CA3AF]"
+                            active ? (mode === "customer" ? "text-[#3F7652]" : "text-[#E67E22]") : "text-[#9CA3AF]"
                           )}
                           aria-hidden="true"
                         />
                         <span
                           className={cn(
                             "nav-item-text whitespace-nowrap font-comfortaa text-[10px] leading-[15px] transition-colors duration-200",
-                            active ? "font-bold text-[#E67E22]" : "font-normal text-[#9CA3AF]"
+                            active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                           )}
                         >
                           {item.label}
