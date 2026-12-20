@@ -1,5 +1,6 @@
 import { LoadingImage } from "@/components/common/LoadingImage";
 import { useRef } from "react";
+import { Plus } from "lucide-react";
 import { FileUpload, Icon, type FileUploadItem } from "@/components/common";
 import type { InspectionPhotoOut } from "@/lib/api";
 import type { InspectionAreaConfig } from "@/modules/groomer/photoHealthConfig";
@@ -21,6 +22,7 @@ export function InspectionAreaSection({
   onRemove,
   onOpen,
   uploadStates = {},
+  tone = "purple",
 }: {
   config: InspectionAreaConfig;
   photos: InspectionPhotoOut[];
@@ -30,7 +32,16 @@ export function InspectionAreaSection({
   onRemove: (photo: InspectionPhotoOut) => void;
   onOpen: (photo: InspectionPhotoOut) => void;
   uploadStates?: Record<number, InspectionPhotoUploadState>;
+  tone?: "purple" | "green";
 }) {
+  const isGreen = tone === "green";
+  const slotBorderClass = isGreen ? "border-[#BDD4C0]" : "border-[#D4C9E0]";
+  const slotHoverBorderClass = isGreen ? "hover:border-[#3F7652]" : "hover:border-[#de6a07]";
+  const slotIconBgClass = isGreen ? "bg-[#EAF4EA]" : "bg-[#F0EBF7]";
+  const slotLabelClass = isGreen ? "text-[#315B42]" : "text-[#633479]";
+  const groupFrameClass = isGreen
+    ? "border-[#CFE0D0] bg-[#F7FBF7] shadow-none"
+    : "border-[#633479] bg-[#FAFAFA] shadow-[0px_4px_5px_0px_rgba(0,0,0,0.15)]";
   const earInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const openFilePicker = (input: HTMLInputElement | null) => {
     if (!input || input.disabled) return;
@@ -144,7 +155,7 @@ export function InspectionAreaSection({
     return (
       <div
         key={slotArea}
-        className="relative h-[84px] min-w-0 flex-1 overflow-visible rounded-[14px] border border-[#D4C9E0]"
+        className={`relative h-[84px] min-w-0 flex-1 overflow-visible rounded-[14px] border ${slotBorderClass}`}
       >
         {areaPhoto ? (
           <>
@@ -180,14 +191,18 @@ export function InspectionAreaSection({
         ) : (
           <button
             type="button"
-            className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed border-[#D4C9E0] bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)] transition-colors hover:border-[#de6a07]"
+            className={`flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed ${slotBorderClass} bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)] transition-colors ${slotHoverBorderClass}`}
             onClick={() => openFilePicker(earInputRefs.current[slotArea])}
             aria-label={`Upload ${label}`}
           >
-            <div className="flex h-[29px] w-[28px] items-center justify-center rounded-full bg-[#F0EBF7]">
-              <Icon name="add-inspection" className="block size-[28px]" />
+            <div className={`flex h-[29px] w-[28px] items-center justify-center rounded-full ${slotIconBgClass}`}>
+              {isGreen ? (
+                <Plus className="size-4 text-[#3F7652]" aria-hidden="true" />
+              ) : (
+                <Icon name="add-inspection" className="block size-[28px]" />
+              )}
             </div>
-            <span className="font-comfortaa text-[12px] font-medium leading-[18px] text-[#633479]">
+            <span className={`font-comfortaa text-[12px] font-medium leading-[18px] ${slotLabelClass}`}>
               {label}
             </span>
             <input
@@ -258,14 +273,18 @@ export function InspectionAreaSection({
         ) : (
           <button
             type="button"
-            className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed border-[#D4C9E0] bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)]"
+            className={`flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed ${slotBorderClass} bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)] transition-colors ${slotHoverBorderClass}`}
             onClick={() => openFilePicker(earInputRefs.current[config.area])}
             aria-label={`Upload ${label}`}
           >
-            <div className="flex h-[29px] w-[28px] items-center justify-center rounded-full bg-[#F0EBF7]">
-              <Icon name="add-inspection" className="block size-[28px]" />
+            <div className={`flex h-[29px] w-[28px] items-center justify-center rounded-full ${slotIconBgClass}`}>
+              {isGreen ? (
+                <Plus className="size-4 text-[#3F7652]" aria-hidden="true" />
+              ) : (
+                <Icon name="add-inspection" className="block size-[28px]" />
+              )}
             </div>
-            <span className="font-comfortaa text-[12px] font-medium leading-[18px] text-[#633479]">
+            <span className={`font-comfortaa text-[12px] font-medium leading-[18px] ${slotLabelClass}`}>
               {label}
             </span>
           </button>
@@ -275,13 +294,19 @@ export function InspectionAreaSection({
   };
 
   return (
-    <section className="rounded-xl bg-white p-3.5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
+    <section
+      className={
+        isGreen
+          ? "rounded-2xl border border-[#DCE7DD] bg-white p-4 shadow-sm sm:p-5"
+          : "rounded-xl bg-white p-3.5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]"
+      }
+    >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center">
-          <h2 className="font-comfortaa text-base font-semibold leading-[28px] text-[#4A3C2A]">
-            {areaName} - after grooming photos
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 className="font-comfortaa text-base font-semibold leading-[26px] text-[#315B42]">
+            {areaName} — after grooming photos
           </h2>
-          <span className="font-comfortaa text-xs leading-4 text-[#4A3C2A]">
+          <span className="font-comfortaa text-xs leading-5 text-[#66796A]">
             {sectionDescription}
           </span>
         </div>
@@ -297,8 +322,8 @@ export function InspectionAreaSection({
                 </div>
               </div>
             ) : isPersistentPhotoSection ? (
-              <div className="relative flex w-full flex-col items-center justify-center rounded-[16px] border border-[#633479] bg-[#FAFAFA] p-4 shadow-[0px_4px_5px_0px_rgba(0,0,0,0.15)]">
-                <div className="grid w-full grid-cols-2 gap-x-1 gap-y-4 overflow-visible">
+              <div className={`relative flex w-full flex-col items-center justify-center rounded-[16px] border p-4 ${groupFrameClass}`}>
+                <div className="grid w-full grid-cols-2 gap-x-2.5 gap-y-4 overflow-visible">
                   {renderPersistentPhotoSlot(photos[0] ?? null, 0)}
                   {photos
                     .slice(1)
@@ -307,19 +332,23 @@ export function InspectionAreaSection({
                     )}
                   <button
                     type="button"
-                    className="relative flex h-[84px] min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed border-[#D4C9E0] bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)] transition-colors hover:border-[#de6a07]"
+                    className={`relative flex h-[84px] min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed ${slotBorderClass} bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)] transition-colors ${slotHoverBorderClass}`}
                     onClick={() =>
                       openFilePicker(earInputRefs.current[config.area])
                     }
                     aria-label={`Add ${config.label}`}
                   >
-                    <div className="flex size-[29px] shrink-0 items-center justify-center rounded-full bg-[#F0EBF7]">
-                      <Icon
-                        name="add-inspection"
-                        className="block size-[28px]"
-                      />
+                    <div className={`flex size-[29px] shrink-0 items-center justify-center rounded-full ${slotIconBgClass}`}>
+                      {isGreen ? (
+                        <Plus className="size-4 text-[#3F7652]" aria-hidden="true" />
+                      ) : (
+                        <Icon
+                          name="add-inspection"
+                          className="block size-[28px]"
+                        />
+                      )}
                     </div>
-                    <span className="text-center font-comfortaa text-xs font-medium leading-[18px] text-[#633479]">
+                    <span className={`text-center font-comfortaa text-xs font-medium leading-[18px] ${slotLabelClass}`}>
                       Add photo
                     </span>
                   </button>

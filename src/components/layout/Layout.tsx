@@ -12,6 +12,9 @@ export default function Layout() {
   const location = useLocation();
   const isPetHome = location.pathname === "/";
   const isCompanionPreview = location.pathname === "/preview/pet-companion";
+  const isFocusedSalonFlow =
+    location.pathname === "/preview/salon-handoff" ||
+    location.pathname === "/partner/onboarding-preview";
   const usesOwnChrome = isPetHome || isCompanionPreview;
 
   useEffect(() => {
@@ -29,7 +32,7 @@ export default function Layout() {
       <main className="flex-1">
         <Outlet />
       </main>
-      {usesOwnChrome ? null : <Footer />}
+      {usesOwnChrome || isFocusedSalonFlow ? null : <Footer />}
       {isCompanionPreview ? null : <ScrollToTop />}
       <Toaster />
     </div>

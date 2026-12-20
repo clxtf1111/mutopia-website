@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Camera, Check, PawPrint, Store } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, LoaderCircle, PawPrint, Store } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { BrownOutlineButton, OrangeButton } from "@/components/common";
 import { Spinner } from "@/components/common/Spinner";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import {
@@ -361,34 +360,58 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
   const stepTitle = stepConfig?.title ?? "Notes & report";
 
   return (
-    <main className="min-h-screen bg-[#315B42] pb-20">
-      <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
-        {previewMode && <p className="mb-4 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs leading-5 text-white">Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.</p>}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-white">
-          <PawPrint className="size-4" aria-hidden="true" />
-            <span>{previewMode ? "Sample salon QR" : "In-store grooming"}</span><span aria-hidden="true">›</span><span>{visit.pet_name}’s report</span>
+    <main className="min-h-screen bg-[#FAF7F4] pb-28 sm:pb-14">
+      <AccountContentContainer className="px-4 pb-6 pt-5 sm:px-6 sm:pt-7">
+        {previewMode && (
+          <p className="mb-4 rounded-xl border border-[#D4E4D6] bg-[#F1F8F1] px-3.5 py-2.5 text-xs leading-5 text-[#3F6B4D]">
+            Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.
+          </p>
+        )}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-[#315B42]">
+          <PawPrint className="size-4 shrink-0 text-[#3F7652]" aria-hidden="true" />
+          <span>{previewMode ? "Sample salon QR" : "In-store grooming"}</span>
+          <span aria-hidden="true" className="text-[#8DA894]">›</span>
+          <span>{visit.pet_name}’s report</span>
         </nav>
 
-        <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#315B42]">Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. {previewMode ? "Try the photo and note interactions locally; no information is saved." : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}</p></div>
-            <span className="rounded-full bg-[#EAF4EA] px-3 py-1.5 text-xs font-bold text-[#315B42]">{completedStepCount}/5 photo steps complete</span>
+        <header className="mt-4 rounded-2xl border border-[#DCE7DD] bg-white p-4 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#4E8060]">
+                Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}
+              </p>
+              <h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#315B42]">{stepTitle}</h1>
+              <p className="mt-2 text-sm leading-6 text-[#66796A]">
+                The same inspection sequence used for At Your Door Grooming.{" "}
+                {previewMode
+                  ? "Try the photo and note interactions locally; no information is saved."
+                  : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}
+              </p>
+            </div>
+            <span className="rounded-full border border-[#D4E4D6] bg-[#EAF4EA] px-3 py-1.5 text-xs font-bold text-[#315B42]">
+              {completedStepCount}/5 photo steps complete
+            </span>
           </div>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]">
+            <div
+              className="h-full rounded-full bg-[#3F7652] transition-all"
+              style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }}
+            />
+          </div>
         </header>
 
         {stepConfig ? (
           <div className="mt-5 space-y-5">
             {step === 2 ? (
-              <section className="rounded-xl bg-white p-4 shadow-lg sm:p-5">
-                <h2 className="font-comfortaa text-base font-semibold text-[#4A3C2A]">Left and right ears — after-grooming photos</h2>
-                <p className="mt-1 text-xs text-[#6B625D]">Capture both ears in this step, then review and annotate each photo.</p>
+              <section className="rounded-2xl border border-[#DCE7DD] bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="font-comfortaa text-base font-semibold text-[#315B42]">Left and right ears — after-grooming photos</h2>
+                <p className="mt-1 text-xs text-[#66796A]">Capture both ears in this step, then review and annotate each photo.</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {stepConfig.areas.map((config) => {
                     const areaPhotos = photos.filter((photo) => photo.area === toStoreArea(config.area));
                     return (
-                      <div key={config.area} className="rounded-xl border border-[#D8E8D9] bg-[#FAFAFA] p-3">
-                        <h3 className="mb-3 text-sm font-bold text-[#4A3C2A]">{config.label}</h3>
+                      <div key={config.area} className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3">
+                        <h3 className="mb-3 text-sm font-bold text-[#315B42]">{config.label}</h3>
                         <div className="grid grid-cols-2 gap-2">
                           {areaPhotos.map((photo) => (
                             <div key={photo.id} className="relative">
@@ -396,9 +419,9 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                               <button type="button" onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">Remove photo</button>
                             </div>
                           ))}
-                          <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#A7C5AA] bg-white p-2 text-center text-xs font-semibold text-[#315B42] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
+                          <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#A7C5AA] bg-white p-2 text-center text-xs font-semibold text-[#315B42] transition-colors hover:border-[#3F7652] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
                             <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={uploadingArea === toStoreArea(config.area)} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
-                            <Camera className="size-5" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
+                            <Camera className="size-5 text-[#3F7652]" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
                           </label>
                         </div>
                       </div>
@@ -410,6 +433,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
               <InspectionAreaSection
                 key={config.area}
                 config={config}
+                tone="green"
                 photos={inspectionPhotos.filter((photo) => photo.area === config.area)}
                 disabled={uploadingArea === toStoreArea(config.area) || savingPhoto || submitting}
                 onFilesSelected={(files) => void uploadPhotos(config.area, files)}
@@ -417,31 +441,68 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                 onOpen={(photo) => setReviewPhotoId(photo.id)}
               />
             ))}
-            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg">
-              <BrownOutlineButton disabled={step === 1} onClick={() => setStep((current) => Math.max(1, current - 1))}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
-              <OrangeButton onClick={goToNextStep}>{step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4" /></OrangeButton>
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DCE7DD] bg-white/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md sm:static sm:rounded-2xl sm:border sm:p-4 sm:shadow-sm">
+              <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+                <button
+                  type="button"
+                  disabled={step === 1}
+                  onClick={() => setStep((current) => Math.max(1, current - 1))}
+                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-semibold text-[#315B42] transition-colors hover:bg-[#F2F8F2] disabled:cursor-not-allowed disabled:opacity-45 sm:px-5"
+                >
+                  <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={goToNextStep}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#3F7652] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#315B42] sm:flex-initial sm:px-6"
+                >
+                  <span>{step === 5 ? "Add Notes & Generate Report" : "Next step"}</span>
+                  <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
         ) : (
           <div className="mt-5 space-y-5">
-            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-              <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
-              <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
+            <section className="rounded-2xl border border-[#DCE7DD] bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="font-comfortaa text-xl font-bold text-[#315B42]">Overall professional impression</h2>
+              <p className="mt-2 text-sm leading-6 text-[#66796A]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
               <div className="mt-5 grid gap-3">
                 {IMPRESSIONS.map(([value, title, detail]) => {
                   const selected = overallProfessionalImpression === value;
-                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
+                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#315B42]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#66796A]">{detail}</span></button>;
                 })}
               </div>
             </section>
-            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-              <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
-              <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
-              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
-              <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
-              <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+            <section className="rounded-2xl border border-[#DCE7DD] bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="font-comfortaa text-base font-bold text-[#315B42]">After-grooming observations</h2>
+              <p className="mt-1 text-xs leading-5 text-[#66796A]">Select any behaviour or health alerts noticed during grooming.</p>
+              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#66796A]"}`}>{tag.label}</button>; })}</div></div>)}</div>
+              <label className="mt-5 block text-sm font-semibold text-[#315B42]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+              <label className="mt-4 block text-sm font-semibold text-[#315B42]">Handover note for the owner <span className="font-normal text-[#66796A]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
             </section>
-            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton loading={submitting} onClick={() => void submit()}><Check className="mr-2 size-4" /> Submit & Generate Grooming Report</OrangeButton></div>
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DCE7DD] bg-white/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md sm:static sm:rounded-2xl sm:border sm:p-4 sm:shadow-sm">
+              <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStep(5)}
+                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-semibold text-[#315B42] transition-colors hover:bg-[#F2F8F2] sm:px-5"
+                >
+                  <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void submit()}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#3F7652] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#315B42] disabled:opacity-60 sm:flex-initial sm:px-6"
+                >
+                  {submitting ? <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : <Check className="size-4 shrink-0" aria-hidden="true" />}
+                  <span>Submit & Generate Report</span>
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </AccountContentContainer>
