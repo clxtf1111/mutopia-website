@@ -19,10 +19,10 @@ const customerWorkspaceGroups: Array<{
   items: Array<{ label: string; path: string; accent?: "service" }>;
 }> = [
   {
-    title: "Care & Services",
+    title: "Care & Service",
     items: [
       { label: "Care History", path: "/account/reports" },
-      { label: "Book Grooming →", path: "/booking", accent: "service" },
+      { label: "Book grooming →", path: "/booking", accent: "service" },
     ],
   },
   {

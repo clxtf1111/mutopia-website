@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   CalendarCheck,
@@ -56,13 +56,13 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    id: "services",
-    title: "Services",
+    id: "service",
+    title: "Service",
     items: [
       { id: "bookings", label: "Grooming Bookings", path: "/account/orders", icon: CalendarCheck, accent: "service" },
     ],
     cta: {
-      label: "Book Grooming",
+      label: "Book grooming",
       path: "/booking",
     },
   },
@@ -92,7 +92,6 @@ interface AccountSidebarProps {
 
 export function AccountSidebar({ className }: AccountSidebarProps) {
   const location = useLocation();
-  const navigate = useNavigate();
   const { handleLogout } = useLogout();
   const userInfo = useAuthStore((state) => state.userInfo);
   const user = useAuthStore((state) => state.user);
@@ -175,14 +174,13 @@ export function AccountSidebar({ className }: AccountSidebarProps) {
             </SidebarMenu>
 
             {group.cta && (
-              <button
-                type="button"
-                onClick={() => navigate(group.cta!.path)}
-                className="mt-2.5 w-full h-10 px-4 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white font-comfortaa font-semibold text-xs inline-flex items-center justify-center gap-1.5 shadow-[0_6px_14px_-6px_rgba(222,106,7,0.45)] transition-all cursor-pointer"
+              <Link
+                to={group.cta.path}
+                className="mt-2.5 w-full h-10 px-4 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white font-comfortaa font-semibold text-xs inline-flex items-center justify-center gap-1.5 shadow-[0_6px_14px_-6px_rgba(222,106,7,0.45)] transition-all"
               >
                 <span>{group.cta.label}</span>
                 <ArrowRight className="size-3.5" aria-hidden="true" />
-              </button>
+              </Link>
             )}
           </div>
         ))}
